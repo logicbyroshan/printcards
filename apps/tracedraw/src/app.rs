@@ -13,35 +13,6 @@ use tracedraw_core::{
     Color, Command, Engine, Fill, LayerId, PageId, ShapeId, Stroke,
 };
 
-/// What a drag with the Free Transform tool does. Modifier keys override
-/// the mode: Alt scales, Ctrl skews, Shift reflects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FreeTransformMode {
-    Rotation,
-    Reflection,
-    Scale,
-    Skew,
-}
-
-impl FreeTransformMode {
-    pub const ALL: [FreeTransformMode; 4] = [
-        FreeTransformMode::Rotation,
-        FreeTransformMode::Reflection,
-        FreeTransformMode::Scale,
-        FreeTransformMode::Skew,
-    ];
-
-    pub fn label_key(self) -> &'static str {
-        match self {
-            FreeTransformMode::Rotation => "toolbar.ft_rotation",
-            FreeTransformMode::Reflection => "toolbar.ft_reflection",
-            FreeTransformMode::Scale => "toolbar.ft_scale",
-            FreeTransformMode::Skew => "toolbar.ft_skew",
-        }
-    }
-}
-
 /// How inserted page numbers look and where they go.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageNumberSettings {
@@ -136,33 +107,6 @@ pub fn set_drawing_scale(world_per_page: f64) {
 /// The drawing scale: world millimetres per page millimetre.
 pub fn drawing_scale() -> f64 {
     DRAWING_SCALE.with(|c| c.get())
-}
-
-/// The inner shadow the Inner Shadow tool gives the next object dragged
-/// on (#2473): black, half
-/// opaque, feathered and multiplied with the object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct InnerShadowStyle {
-    pub color: Color,
-    /// 0..1
-    pub opacity: f64,
-    /// Feathering, millimetres.
-    pub blur: f64,
-    pub merge: tracedraw_core::live::MergeMode,
-    /// 0..1, see `Effect::InnerShadow`.
-    pub spread: f64,
-}
-
-impl Default for InnerShadowStyle {
-    fn default() -> Self {
-        Self {
-            color: Color::BLACK,
-            opacity: 0.5,
-            blur: 2.0,
-            merge: tracedraw_core::live::MergeMode::Multiply,
-            spread: 0.0,
-        }
-    }
 }
 
 /// Units of measure, in the order the Units list shows them.
@@ -473,14 +417,6 @@ pub enum Drag {
         /// ones are deselected, the others added).
         toggle: bool,
     },
-    /// Freehand Pick lasso; with `touching` (Alt) objects it touches count
-    /// too.
-    Lasso {
-        points: Vec<Point>,
-        touching: bool,
-        /// Shift at the press, as for the marquee.
-        toggle: bool,
-    },
     /// Freehand stroke being drawn.
     Freehand {
         points: Vec<Point>,
@@ -615,27 +551,10 @@ pub enum Drag {
         /// The drag's undo step is recorded (the next moves join it).
         begun: bool,
     },
-    /// Moving a drop shadow by its line: the press point and the shadow's
-    /// end then (Drop Shadow).
-    ShadowLine {
-        press: Point,
-        end: Point,
-        begun: bool,
-    },
     /// Zoom tool rubber band.
     ZoomBox {
         start: Point,
         current: Point,
-    },
-    /// Contour tool drag sets the offset.
-    ContourDrag {
-        start: Point,
-    },
-    /// Block Shadow or Inner Shadow tool: the selected shadow's end
-    /// square, pressed at `press` with the shadow's offset `from` (#1280).
-    OffsetShadow {
-        press: Point,
-        from: tracedraw_core::geometry::Vec2,
     },
     /// Connector tool drag from one object to another.
     Connector {
@@ -647,20 +566,6 @@ pub enum Drag {
     Anchor {
         shape: ShapeId,
         index: usize,
-    },
-    /// Dragging a drop shadow offset (Drop Shadow tool).
-    Shadow {
-        shape: ShapeId,
-        start: Point,
-    },
-    /// Dragging a handle of the selected drop shadow (Drop Shadow tool),
-    /// to the pointer plus `grab` (zero on a handle; from the press to
-    /// the end handle when the shadow itself was taken).
-    ShadowHandle {
-        handle: crate::shadow_tool::ShadowHandle,
-        grab: tracedraw_core::geometry::Vec2,
-        /// The drag's undo step is recorded (the next moves replace it).
-        begun: bool,
     },
     /// Dragging a selection across the text being edited (Text tool).
     TextSelect,
@@ -693,21 +598,6 @@ pub enum Drag {
         from: Point,
         start: tracedraw_core::document::GridSettings,
         cells: f64,
-    },
-    /// A handle of the selected object's Grid effect dragged with the
-    /// Pick tool, from `from` (page space), the grid as it was.
-    GridHandle {
-        id: ShapeId,
-        handle: crate::grid_handles::GridHandle,
-        from: Point,
-        start: tracedraw_core::live::Effect,
-    },
-    SymmetryLines {
-        id: ShapeId,
-        turn: bool,
-        from: Point,
-        start_center: Point,
-        start_angle: f64,
     },
     /// Dragging an existing guideline: where the press was, the guideline
     /// as it was and as it is now (committed on release).
@@ -1340,15 +1230,6 @@ pub struct App {
     /// The view each page of the drawing was last shown with in this
     /// window, so going back to a page shows it as it was left (#3434).
     pub page_views: std::collections::HashMap<PageId, crate::view::View>,
-    /// A bitmap effect whose settings the Effects docker holds instead of
-    /// its dialog (#4253), and the selection it was opened for.
-    pub fx_panel: Option<crate::ui::effect_dialog::EffectState>,
-    pub fx_panel_sel: Vec<ShapeId>,
-    /// The values each Layer Effects entry was last given, so an effect
-    /// taken away with its × (or a new object's) starts again from them
-    /// instead of the defaults (#4242).
-    pub layer_fx_last:
-        std::collections::HashMap<crate::ui::layer_effects::Kind, tracedraw_core::live::Effect>,
     /// Set the view of Options > Display > View when a drawing opens
     /// with the next fit (a drawing just opened or made, #1134).
     pub open_view_pending: bool,
@@ -1429,10 +1310,6 @@ pub struct App {
     /// then: Undo with nothing changed since selects the copies again and
     /// brings the repeat back, for a deselect made by accident (#1494).
     pub forgotten_duplicate: Option<(Vec<(ShapeId, ShapeId)>, u64, Vec<ShapeId>)>,
-    /// Invert Selection and Select Similar made with the drawing
-    /// unchanged since: Undo and Redo take them back and make them again
-    /// before the drawing's own steps (#2002).
-    pub selection_steps: crate::select_similar::SelectionSteps,
     /// The last Duplicate of guidelines, which the next one repeats in
     /// the same way while the copies are the selection (#1494).
     pub last_guide_duplicate: Option<crate::guides::GuideDuplicate>,
@@ -1473,16 +1350,6 @@ pub struct App {
     pub line_arc_flip: bool,
     /// The copies a shape drag left with C held, until it ends.
     pub drag_copies: Option<crate::drag_copies::DragCopies>,
-    /// The Contour tool's and panel's values and the tool's drag.
-    pub contour: crate::contour_tool::ContourSettings,
-    pub contour_drag: Option<crate::contour_tool::ContourDrag>,
-    /// A contour handle being dragged, and whether it has moved yet (the
-    /// first move starts the undo step).
-    pub contour_handle_drag: Option<(crate::contour_tool::ContourHandle, bool)>,
-    /// The Blend tool's control being dragged on the canvas, and the
-    /// start or end square's drag of its object.
-    pub blend_handle_drag: Option<crate::blend_tool::BlendHandle>,
-    pub blend_end_drag: Option<crate::blend_tool::EndDrag>,
     pub spiral_revolutions: u32,
     pub spiral_logarithmic: bool,
     pub common_shape: crate::tools2::CommonShape,
@@ -1501,14 +1368,6 @@ pub struct App {
     pub table_size: (f64, f64),
     /// Cell fill and border of the next table drawn.
     pub table_fill: Fill,
-    /// Block shadow colour and gap for the next drag.
-    pub block_shadow_color: Color,
-    pub block_shadow_gap: f64,
-    /// How far the Block Shadow tool grows a new shadow all round (#4378).
-    pub block_shadow_expand: f64,
-    /// Inner shadow colour, opacity (0..1), feathering (mm) and merge
-    /// mode for the next drag (#2473).
-    pub inner_shadow: InnerShadowStyle,
     pub table_border: Option<Stroke>,
     pub graph_rows: u32,
     pub graph_cols: u32,
@@ -1567,27 +1426,6 @@ pub struct App {
     pub last_number_texts: crate::number_texts::NumberTexts,
     /// The settings of the chart inserted last.
     pub last_chart: Option<crate::chart::ChartSpec>,
-    pub blend_steps: u32,
-    /// The Blend docker's options for the next blend (and the shown one).
-    pub blend_options: tracedraw_core::live::BlendOptions,
-    /// The Blend docker's step mode: a fixed distance between steps along
-    /// a path instead of a step count.
-    pub blend_spacing_mm: f64,
-    /// Blend docker: the colour acceleration follows the object one.
-    pub blend_link_accel: bool,
-    /// The Extrude docker's page (camera, rotation, lighting, colour,
-    /// bevel).
-    pub extrude_page: usize,
-    /// Extrude docker: the vanishing point's X and Y are measured from the
-    /// object's centre instead of the page origin.
-    pub extrude_measure_object: bool,
-    /// The Distort tool's values (its bar) and its drag under way.
-    pub distort: crate::distort_tool::DistortSettings,
-    pub distort_drag: Option<crate::distort_tool::DistortDrag>,
-    /// Where each object's handle line was last dragged: its direction,
-    /// and the Twister handle's length (page mm). The handles are free,
-    /// they end where they were let go (#1263, #1442).
-    pub distort_lines: std::collections::HashMap<ShapeId, crate::distort_tool::HandleLine>,
     pub brush_radius: f64,
     /// Eraser nib: thickness in mm and shape.
     pub eraser_width: f64,
@@ -1597,7 +1435,6 @@ pub struct App {
     /// strength, how much of a pixel it erases at most (0 to 1).
     pub eraser_hardness: f64,
     pub eraser_strength: f64,
-    pub shadow_default: tracedraw_core::Shadow,
     pub text_font: String,
     pub text_size_pt: f64,
     /// The font and size of new text (Options > Text > Display): the
@@ -1683,9 +1520,6 @@ pub struct App {
     /// All colours of a palette at once (the expand button): which row.
     pub palette_expanded: Option<crate::ui::palette::Row>,
     pub raster: std::cell::RefCell<crate::raster::Raster>,
-    /// The low-resolution picture of an object whose contour or shadow
-    /// is dragged (D#4226).
-    pub effect_preview: std::cell::RefCell<Option<crate::effect_drag_preview::EffectPreview>>,
     /// The page's picture while nodes or a segment are dragged with the
     /// Shape tool (#1259): the drawing as it was before the drag is
     /// what the page shows, the edited curve following the pointer as
@@ -1711,11 +1545,6 @@ pub struct App {
     pub outline_preview: bool,
     /// The Recolor dialog shows its change on the drawing.
     pub recolor_preview: bool,
-    /// Bend with Pins shows its bend on the drawing (#5184).
-    pub pins_preview: bool,
-    /// A bitmap effect dialog's effect shown on the selection while it is
-    /// open, made off the interface thread (see `fx::preview`).
-    pub fx_preview: crate::fx::preview::FxPreview,
     /// The selected objects in page space, for the drawing, its revision
     /// and the selection they were gathered for (see
     /// [`App::selected_rc`]).
@@ -1921,23 +1750,6 @@ pub struct App {
     /// contents, so undo and redo across them leave or enter the edit
     /// (#851).
     pub clip_edit_marks: Vec<crate::ops2::ClipEditMark>,
-    /// Object > Symmetry > Edit Symmetry: the object whose symmetry is
-    /// being edited.
-    pub symmetry_edit: Option<ShapeId>,
-    /// The symmetry whose last change made the undo step "Edit Symmetry",
-    /// so the next change joins it.
-    pub symmetry_step: Option<ShapeId>,
-    /// The grid whose last change made the undo step "Edit Grid", so the
-    /// rest of the drag joins it.
-    pub grid_step: Option<ShapeId>,
-    /// The box of the selected Grid's cells (`grid_handles.rs`).
-    pub grid_cell: crate::grid_handles::GridCellCache,
-    /// A click on a mirror line shows round handles that turn the lines.
-    pub symmetry_turning: bool,
-    /// The drawing without the edited symmetry's copies (Show full
-    /// preview off), kept for the revision it was made at.
-    pub symmetry_doc:
-        std::cell::RefCell<Option<(u64, ShapeId, std::rc::Rc<tracedraw_core::Document>)>>,
     /// The drawing with the symbol edited in place as its objects stand,
     /// kept for the revision it was made at (#5088).
     pub symbol_live_doc: std::cell::RefCell<Option<(u64, std::rc::Rc<tracedraw_core::Document>)>>,
@@ -1958,14 +1770,6 @@ pub struct App {
     pub page_spelling_marks: std::cell::RefCell<
         Option<((u64, u64, tracedraw_core::PageId, Option<ShapeId>), std::rc::Rc<Vec<(Point, Point, f64)>>)>,
     >,
-    /// Bitmaps > Edit Inside: the picture whose pixels are being edited
-    /// in place (see pixel_edit_app.rs).
-    pub pixel_edit: Option<Box<crate::pixel_edit_app::PixelEdit>>,
-    /// The brush settings of picture editing, kept between pictures.
-    pub pixel_opts: crate::pixel_edit::BrushOpts,
-    /// The layers of pictures edited inside, kept after Finish while the
-    /// drawings are open (#4112).
-    pub pixel_kept: crate::pixel_keep::KeptLayers,
     pub show_guides: bool,
     /// Selected guidelines of the active page (indices).
     pub selected_guides: Vec<usize>,
@@ -2085,10 +1889,6 @@ pub struct App {
     pub pan_inertia: crate::view_motion::PanInertia,
     /// The Font Sampler docker.
     pub font_sampler: crate::ui::font_sampler::FontSampler,
-    /// View > Draw in Perspective.
-    pub perspective: Option<crate::perspective_draw::Session>,
-    /// Effects > Effect Picker.
-    pub effect_picker: crate::ui::effect_picker::EffectPicker,
     /// The Comments docker's state.
     pub comments: crate::comments::CommentsState,
     /// The Painterly Brush tool's brush and size.
@@ -2245,9 +2045,6 @@ pub struct App {
     /// Weld, Trim or Intersect waiting for a click on the target, with
     /// what it leaves of the source and the target (#562).
     pub pending_shaping: Option<(crate::ops::Shaping, bool, bool)>,
-    pub pending_copy_effect: Option<crate::copy_effect::CopyKind>,
-    /// Copy Envelope Properties waits for the object to copy from.
-    pub pending_copy_envelope: bool,
     /// Replace with Object (false) or with Clones (true) waits for the
     /// object to replace the selection with (#4220).
     pub pending_replace: Option<bool>,
@@ -2261,14 +2058,8 @@ pub struct App {
     /// The object whose fill is being dragged from the Interactive Fill
     /// bar's swatch onto another object (#2523).
     pub fill_swatch_drag: Option<tracedraw_core::document::Shape>,
-    pub pending_clone_effect: Option<EffectKind>,
     /// Document Setup > Page Size state.
     pub options_labels: bool,
-    /// Navigator pop-up (corner of the scrollbars).
-    pub navigator_open: bool,
-    /// View > Navigator opened the Navigator: it stays open until a click
-    /// (on its picture: the view goes there) or Esc.
-    pub navigator_pinned: bool,
     /// A right-button drag of the selection and the menu where it ended
     /// (see drop_menu.rs).
     pub right_drag: Option<crate::drop_menu::RightDrag>,
@@ -2346,7 +2137,6 @@ pub struct App {
     /// Whole layers copied in the Objects docker (#5389), kept across the
     /// open drawings for Paste to bring in as new layers.
     pub layer_clipboard: Vec<tracedraw_core::document::Layer>,
-    pub navigator_tex: Option<egui::TextureHandle>,
     pub options_label_index: usize,
     pub options_current_only: bool,
     /// Document Setup > Page Size: the name being typed for a page
@@ -2428,8 +2218,6 @@ pub struct App {
     #[cfg(not(target_arch = "wasm32"))]
     pub mcp_link: Option<crate::mcp_link::Link>,
     pub find_state: crate::ui::dialogs::FindReplaceState,
-    /// Combined criteria for the Select Same docker.
-    pub select_same: crate::select_same::SelectSameState,
     pub step_repeat: crate::ops2::StepRepeat,
     /// Repeat Copies' preview of the copies (#1197): the cached
     /// outlines, whether the panel asked for it this frame, and whether
@@ -2461,32 +2249,13 @@ pub struct App {
     /// selection it spread: changing the spacing then spreads it again,
     /// live (`align_docker::GapLive`).
     pub distribute_last: Option<(crate::ops::Distribute, Vec<tracedraw_core::ShapeId>)>,
-    /// The set spacing being changed with its slider or the wheel, shown
+    /// The Set spacing being changed with its slider or the wheel, shown
     /// on the drawing as a preview until it is kept or put back.
     pub gap_live: Option<crate::ui::align_docker::GapLive>,
-    pub lens: crate::lens::LensSettings,
-    /// How dragging an envelope node reshapes its sides.
-    pub envelope_mode: tracedraw_core::envelope::Mode,
-    /// The mapping new envelopes take.
-    pub envelope_mapping: tracedraw_core::envelope::Mapping,
-    /// The columns and rows a new mesh envelope takes.
-    pub envelope_mesh: (u8, u8),
     /// Cut into Grid's window and settings.
     pub grid_cut: crate::cut_tools::GridCut,
     /// Divide into Sectors' window and settings (#4674).
     pub sector_cut: crate::cut_tools::SectorCut,
-    /// An envelope node or handle being dragged.
-    pub envelope_drag: Option<crate::envelope_edit::EnvelopeDrag>,
-    /// The boxes of selected objects with no envelope yet, for the frame
-    /// the Envelope tool shows on them, by document instance and revision
-    /// (see `App::editable_envelope`, #2611).
-    #[allow(clippy::type_complexity)]
-    pub envelope_box_cache:
-        std::cell::RefCell<(u64, u64, std::collections::HashMap<ShapeId, Rect>)>,
-    pub bevel: crate::effects_ui::BevelSettings,
-    /// The Extrude tool's and panel's values and the tool's drag.
-    pub extrude: crate::extrude_tool::ExtrudeSettings,
-    pub extrude_drag: Option<crate::extrude_tool::ExtrudeDrag>,
     /// The Crop tool's area waiting to be applied (page space) and its
     /// drag.
     pub crop_area: Option<Rect>,
@@ -2496,7 +2265,7 @@ pub struct App {
     pub crop_button_rects: Option<(egui::Rect, egui::Rect)>,
     /// Where the OpenType button beside a text selection was drawn (#5127).
     pub opentype_button_rect: Option<egui::Rect>,
-    pub transparency_default: crate::effects_ui::TransparencySettings,
+    pub transparency_default: crate::ui::transparency_docker::TransparencySettings,
     /// The Transparency tool's way of working, picked on its bar: a click
     /// makes the whole object evenly transparent (Uniform), or a drag
     /// lays a gradient across it (the default).
@@ -2598,10 +2367,6 @@ pub struct App {
     pub mixer_color: Color,
     /// The Color docker's views, hue and palette.
     pub color_docker: crate::ui::color_docker::ColorDockerState,
-    pub lens_synced_to: Option<ShapeId>,
-    /// The object whose bevel the Bevel panel last took its settings from.
-    pub bevel_synced_to: Option<ShapeId>,
-    pub pending_blend_path: bool,
     /// Text > Fit Text to Path waits for a click on the path.
     pub pending_text_path: bool,
     /// Rotate by Two Lines waits for its clicks: the points given so far,
@@ -2609,7 +2374,6 @@ pub struct App {
     pub pending_rotate_lines: Option<Vec<Point>>,
     /// The document palette's eyedropper waits for a click on the drawing.
     pub pending_palette_sample: bool,
-    pub envelope_keep_lines: bool,
     pub media_mode: crate::media::MediaMode,
     pub media_preset: usize,
     pub media_spacing: f64,
@@ -2625,13 +2389,11 @@ pub struct App {
     /// show the colours, and the eyedropper filling the picked slot.
     pub mask: crate::bitmap_fx::MaskSettings,
     pub font_filter: String,
-    /// Envelope/perspective node being dragged with the Shape tool: (shape, index).
+    /// Mesh/colour-point node being dragged: (shape, index).
     pub effect_node_drag: Option<(ShapeId, usize)>,
-    /// A step of the effect node drag under way is on the undo list.
+    /// A step of the node drag under way is on the undo list.
     pub effect_node_stepped: bool,
-    /// How far the dragged effect node (or mesh handle) lay from the
-    /// press, on the page: it keeps that offset from the pointer and
-    /// snaps where it lands (discussion #2073).
+    /// How far the dragged node or handle lay from the press.
     pub effect_node_grab: tracedraw_core::geometry::Vec2,
     /// The dockers of the default column (at the right; `docker_tab` is
     /// the one in front, `show_dockers` whether the column is open).
@@ -2671,14 +2433,6 @@ pub struct App {
     /// front through `docker_tab` is put in front there and the column
     /// goes back to this (see [`App::reconcile_dockers`]).
     pub docker_last: (DockerTab, bool),
-    pub free_transform_last: Point,
-    pub free_transform_mode: FreeTransformMode,
-    pub free_transform_duplicate: bool,
-    pub free_transform_reflected: bool,
-    /// The undo group a Free Transform drag runs in (from
-    /// `Engine::begin_group`): the drag's steps, and the copy Apply to
-    /// Duplicate makes, are one undo step (#1342).
-    pub free_transform_group: Option<Option<u64>>,
     /// The steps a number field made in a row, joined into one undo step
     /// (see `step_merge`).
     pub field_run: Option<crate::step_merge::FieldRun>,
@@ -2713,15 +2467,6 @@ pub struct App {
     /// The document revision callouts were last fitted at (see
     /// [`App::refresh_callouts`]).
     pub callouts_checked: u64,
-    /// The document revision blends were last brought up to date with
-    /// their end objects (see [`App::refresh_blends`]).
-    pub blends_checked: u64,
-    /// The drawing's revision when the patterns along paths last
-    /// followed their pattern objects (see
-    /// [`App::refresh_path_patterns`]), and the object and revision of the
-    /// last settings change made in the panel (#4586).
-    pub path_patterns_checked: u64,
-    pub path_pattern_step: Option<(ShapeId, u64)>,
     /// The Palette Generator panel's palette (#4564).
     pub palette_gen: crate::palette_gen::Generator,
     /// The drawing's revision when the live fits last followed their
@@ -2753,20 +2498,13 @@ pub struct App {
     /// The curve the Sketch tool drew last since it was chosen: only it is
     /// continued by a stroke started at its end (#4679).
     pub sketch_last: Option<ShapeId>,
-    /// The revision, objects and effect kind of the last effect edit from
-    /// a panel or bar, so a slider drag is one undo step.
-    pub effect_edit_step: Option<(u64, Vec<ShapeId>, String)>,
-    /// The undo step a drop shadow was last set in and the objects it
-    /// went to: only that step is replaced by the next frame of a drag
-    /// (#2890).
-    pub shadow_step: Option<(u64, Vec<ShapeId>)>,
+    /// The Live Fit's last settings change, so a drag of a handle or arrow
+    /// stays one undo step.
+    pub fit_live_step: Option<(u64, Vec<ShapeId>, String)>,
     /// Command shortcuts (Ctrl+K...) pressed while a field had the
     /// keyboard: the field gave it up and applied what was typed in it,
     /// and they run in the next frame, on what the field changed.
     pub deferred_keys: Vec<egui::Event>,
-    /// What new blends take besides their steps: rotation (degrees) and
-    /// the object and colour accelerations (-1 to 1).
-    pub blend_rotation: f64,
     /// The colour node picked on the selected fill's line (Interactive
     /// Fill; an index into its stops), for the node bar and the property
     /// bar's node fields.
@@ -2786,8 +2524,6 @@ pub struct App {
     /// A variable font axis slider is being dragged: the text shows its
     /// value as a preview the history does not keep (#870).
     pub live_axis: bool,
-    pub blend_accel_objects: f64,
-    pub blend_accel_colors: f64,
     /// The Knife's mode, gap and pieces (its bar).
     pub knife: crate::knife::KnifeSettings,
     /// Segment Delete drags a freehand stroke rather than a box (its
@@ -2891,21 +2627,13 @@ pub struct App {
     /// last change: while they hold, the slider keeps its value and works
     /// on the same start curves (#1326).
     pub smoothing_mark: Option<crate::node_edit::SmoothingMark>,
-    /// Last clicked effect/mesh node (palette clicks colour a mesh node).
+    /// Last clicked mesh node (palette clicks colour a mesh node).
     pub selected_effect_node: Option<(ShapeId, usize)>,
-    /// The object whose drop shadow was clicked with the Pick tool: the
-    /// shadow is chosen on its own (#2545). It counts only while that
-    /// object alone is selected; see [`App::picked_shadow`].
-    pub shadow_picked: Option<ShapeId>,
     /// More mesh nodes chosen with the one in `selected_effect_node`
     /// (Shift+click, a marquee; discussion #2387): the node they go with
     /// and their numbers in its mesh. They count only while that node is
     /// still the one chosen.
     pub mesh_more_nodes: Option<((ShapeId, usize), Vec<usize>)>,
-    /// More envelope nodes chosen with the one in `selected_effect_node`
-    /// (Shift+click, a marquee; #3001): they move with it. They count
-    /// only while that node is still the one chosen.
-    pub envelope_more_nodes: Option<((ShapeId, usize), Vec<usize>)>,
     /// The Mesh Fill bar's eyedropper is on: the next click samples a
     /// colour for the chosen mesh nodes (discussion #2387).
     pub mesh_eyedropper: bool,
@@ -2993,12 +2721,6 @@ impl ViewMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EffectKind {
-    Shadow,
-    Transparency,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workspace {
     Default,
     Lite,
@@ -3059,17 +2781,10 @@ pub enum DockerTab {
     ColorStyles,
     ObjectStyles,
     FindReplace,
-    SelectSame,
     Scripts,
     Palettes,
     /// Fills kept for later (#4508).
     FillGallery,
-    Lens,
-    Blend,
-    Contour,
-    Envelope,
-    Extrude,
-    Bevel,
     BrushStrokes,
     BitmapMask,
     ObjectData,
@@ -3087,8 +2802,6 @@ pub enum DockerTab {
     VectorMosaic,
     PictureMosaic,
     ShapeGenerator,
-    /// Pattern Along Path (#4586).
-    PathPattern,
     /// Palette Generator (#4564).
     PaletteGenerator,
     MathShapes,
@@ -3101,26 +2814,10 @@ pub enum DockerTab {
     QuickExport,
     Comments,
     AiGenerate,
-    Effects,
     Macros,
     PrintMerge,
     /// The TraceCut tools, each opening its own window (#5823).
     TraceCut,
-    /// The image editing mode's panels (Bitmaps > Edit Inside): kept out
-    /// of [`DockerTab::ALL`], shown only in that mode.
-    PixelLayers,
-    PixelSelection,
-    PixelRetouch,
-    PixelDistort,
-    PixelEffects,
-    PixelImage,
-    PixelHistogram,
-    PixelHints,
-    PixelNavigator,
-    PixelHistory,
-    PixelChannels,
-    PixelColor,
-    PixelInfo,
     /// A window of another program docked as a panel
     /// (external_panel.rs): kept out of [`DockerTab::ALL`] and the menus,
     /// opened only by that program.
@@ -3128,24 +2825,7 @@ pub enum DockerTab {
 }
 
 impl DockerTab {
-    /// The image editing mode's panels, in Window > Panels order there.
-    pub const PIXEL: [DockerTab; 13] = [
-        DockerTab::PixelHints,
-        DockerTab::PixelNavigator,
-        DockerTab::PixelColor,
-        DockerTab::PixelInfo,
-        DockerTab::PixelLayers,
-        DockerTab::PixelEffects,
-        DockerTab::PixelSelection,
-        DockerTab::PixelRetouch,
-        DockerTab::PixelDistort,
-        DockerTab::PixelImage,
-        DockerTab::PixelHistogram,
-        DockerTab::PixelChannels,
-        DockerTab::PixelHistory,
-    ];
-
-    pub const ALL: [DockerTab; 57] = [
+    pub const ALL: [DockerTab; 48] = [
         DockerTab::Properties,
         DockerTab::Objects,
         DockerTab::Hints,
@@ -3161,7 +2841,6 @@ impl DockerTab {
         DockerTab::FillGallery,
         DockerTab::ObjectStyles,
         DockerTab::FindReplace,
-        DockerTab::SelectSame,
         DockerTab::AiGenerate,
         DockerTab::Export,
         DockerTab::QuickExport,
@@ -3169,13 +2848,6 @@ impl DockerTab {
         DockerTab::Scripts,
         DockerTab::Palettes,
         DockerTab::PaletteGenerator,
-        DockerTab::Lens,
-        DockerTab::Blend,
-        DockerTab::Contour,
-        DockerTab::PathPattern,
-        DockerTab::Envelope,
-        DockerTab::Extrude,
-        DockerTab::Bevel,
         DockerTab::BrushStrokes,
         DockerTab::BitmapMask,
         DockerTab::ObjectData,
@@ -3199,16 +2871,14 @@ impl DockerTab {
         DockerTab::Mockup,
         DockerTab::Shape3d,
         DockerTab::Shelf,
-        DockerTab::Effects,
         DockerTab::Macros,
         DockerTab::PrintMerge,
         DockerTab::TraceCut,
     ];
 
     /// Window > Panels, in groups divided by separators (the object
-    /// panels first, then colour, text and the rest); the effect panels
-    /// go in their own submenu (`EFFECTS_MENU`).
-    pub const MENU_GROUPS: [&'static [DockerTab]; 9] = [
+    /// panels first, then colour, text and the rest).
+    pub const MENU_GROUPS: [&'static [DockerTab]; 10] = [
         &[
             DockerTab::Properties,
             DockerTab::Objects,
@@ -3218,7 +2888,6 @@ impl DockerTab {
             DockerTab::ObjectStyles,
             DockerTab::Symbols,
             DockerTab::FindReplace,
-            DockerTab::SelectSame,
             DockerTab::Export,
             DockerTab::QuickExport,
             DockerTab::PrintMerge,
@@ -3253,31 +2922,21 @@ impl DockerTab {
         ],
         &[DockerTab::Shelf, DockerTab::Links, DockerTab::TraceCut],
         &[
+            DockerTab::BrushStrokes,
+            DockerTab::BitmapMask,
+            DockerTab::VectorMosaic,
+            DockerTab::PictureMosaic,
+            DockerTab::SymbolScatter,
+            DockerTab::FrameGenerator,
+            DockerTab::Mockup,
+            DockerTab::Shape3d,
+        ],
+        &[
             DockerTab::Undo,
             DockerTab::Hints,
             DockerTab::Scripts,
             DockerTab::Macros,
         ],
-    ];
-
-    /// Window > Panels > Effects.
-    pub const EFFECTS_MENU: [DockerTab; 16] = [
-        DockerTab::Effects,
-        DockerTab::Blend,
-        DockerTab::Contour,
-        DockerTab::PathPattern,
-        DockerTab::Envelope,
-        DockerTab::Extrude,
-        DockerTab::Bevel,
-        DockerTab::Lens,
-        DockerTab::BrushStrokes,
-        DockerTab::BitmapMask,
-        DockerTab::VectorMosaic,
-        DockerTab::PictureMosaic,
-        DockerTab::SymbolScatter,
-        DockerTab::FrameGenerator,
-        DockerTab::Mockup,
-        DockerTab::Shape3d,
     ];
 
     /// i18n key of the docker's title.
@@ -3297,16 +2956,9 @@ impl DockerTab {
             DockerTab::ColorStyles => "docker.color_styles",
             DockerTab::ObjectStyles => "docker.object_styles",
             DockerTab::FindReplace => "docker.find_replace",
-            DockerTab::SelectSame => "docker.select_same",
             DockerTab::Scripts => "docker.scripts",
             DockerTab::Palettes => "docker.palettes",
             DockerTab::FillGallery => "docker.fill_gallery",
-            DockerTab::Lens => "docker.lens",
-            DockerTab::Blend => "docker.blend",
-            DockerTab::Contour => "docker.contour",
-            DockerTab::Envelope => "docker.envelope",
-            DockerTab::Extrude => "docker.extrude",
-            DockerTab::Bevel => "docker.bevel",
             DockerTab::BrushStrokes => "docker.brush_strokes",
             DockerTab::BitmapMask => "docker.bitmap_mask",
             DockerTab::ObjectData => "docker.object_data",
@@ -3324,7 +2976,6 @@ impl DockerTab {
             DockerTab::VectorMosaic => "docker.vector_mosaic",
             DockerTab::PictureMosaic => "docker.picture_mosaic",
             DockerTab::ShapeGenerator => "docker.shape_generator",
-            DockerTab::PathPattern => "docker.path_pattern",
             DockerTab::PaletteGenerator => "docker.palette_generator",
             DockerTab::MathShapes => "docker.math_shapes",
             DockerTab::SymbolScatter => "docker.symbol_scatter",
@@ -3337,22 +2988,8 @@ impl DockerTab {
             DockerTab::Comments => "docker.comments",
             DockerTab::AiGenerate => "docker.ai_generate",
             DockerTab::Macros => "docker.macros",
-            DockerTab::Effects => "docker.effects",
             DockerTab::PrintMerge => "docker.print_merge",
             DockerTab::TraceCut => "docker.tracecut",
-            DockerTab::PixelLayers => "pixel.section.layers",
-            DockerTab::PixelSelection => "pixel.section.selection",
-            DockerTab::PixelRetouch => "pixel.section.retouch",
-            DockerTab::PixelDistort => "pixel.section.distort",
-            DockerTab::PixelEffects => "pixel.section.effects",
-            DockerTab::PixelImage => "pixel.section.picture",
-            DockerTab::PixelHistogram => "pixel.section.histogram",
-            DockerTab::PixelHints => "pixel.section.hints",
-            DockerTab::PixelNavigator => "pixel.section.navigator",
-            DockerTab::PixelHistory => "pixel.section.history",
-            DockerTab::PixelChannels => "pixel.section.channels",
-            DockerTab::PixelColor => "pixel.section.color",
-            DockerTab::PixelInfo => "pixel.section.info",
             DockerTab::External => "docker.external_panel",
         }
     }
@@ -3363,12 +3000,7 @@ impl DockerTab {
             DockerTab::Text => "Ctrl+T",
             DockerTab::Glyphs => "Ctrl+F11",
             DockerTab::Color => "Shift+F11",
-            DockerTab::Contour => "Ctrl+F9",
-            DockerTab::Envelope => "Ctrl+F7",
-            DockerTab::Lens => "Alt+F3",
             DockerTab::Symbols => "Ctrl+F3",
-            DockerTab::Blend => "Ctrl+F8",
-            DockerTab::Extrude => "Ctrl+F10",
             DockerTab::Fonts => "Ctrl+F12",
             DockerTab::FindReplace => "Ctrl+F",
             DockerTab::StepAndRepeat => "Ctrl+Shift+D",
@@ -3697,8 +3329,6 @@ impl App {
     pub fn new(ctx: &egui::Context, open: Option<PathBuf>) -> Self {
         // egui quits on Ctrl+Q by default; here Ctrl+Q is Convert to Curves
         // and the application closes through File > Exit (Alt+F4).
-        // The Bitmap Effects lens runs the application's bitmap effects.
-        tracedraw_render::set_pixel_effects(crate::fx::lens_effects);
         Self::setup_context(ctx);
         let mut app = Self::build(open);
         if !crate::files::WEB {
@@ -3869,9 +3499,6 @@ impl App {
             status_opens_options: None,
             fit_pending: true,
             page_views: Default::default(),
-            fx_panel: None,
-            fx_panel_sel: Vec::new(),
-            layer_fx_last: Default::default(),
             open_view_pending: true,
             units: Units::Millimeters,
             nudge_mm: 2.54,
@@ -3905,7 +3532,6 @@ impl App {
             snap_held_off: false,
             snap_hold_seen: None,
             forgotten_duplicate: None,
-            selection_steps: Default::default(),
             last_guide_duplicate: None,
             polygon_points: 5,
             box_regular: false,
@@ -3923,11 +3549,6 @@ impl App {
             line_arc: false,
             line_arc_flip: false,
             drag_copies: None,
-            contour: Default::default(),
-            contour_drag: None,
-            contour_handle_drag: None,
-            blend_handle_drag: None,
-            blend_end_drag: None,
             spiral_revolutions: 4,
             spiral_logarithmic: false,
             common_shape: crate::tools2::CommonShape::RightArrow,
@@ -3938,10 +3559,6 @@ impl App {
             table_cols: 4,
             table_size: (75.0, 100.0),
             table_fill: Fill::None,
-            block_shadow_color: Color::cmyk_pct(0.0, 0.0, 0.0, 60.0),
-            block_shadow_gap: 0.0,
-            block_shadow_expand: 0.0,
-            inner_shadow: InnerShadowStyle::default(),
             table_border: Some(Stroke::hairline(Color::BLACK)),
             graph_rows: 4,
             graph_cols: 3,
@@ -3973,21 +3590,11 @@ impl App {
             last_serials: Default::default(),
             last_number_texts: Default::default(),
             last_chart: None,
-            blend_steps: 20,
-            blend_options: Default::default(),
-            blend_spacing_mm: 5.0,
-            blend_link_accel: false,
-            extrude_page: 0,
-            extrude_measure_object: false,
-            distort: Default::default(),
-            distort_drag: None,
-            distort_lines: std::collections::HashMap::new(),
             brush_radius: 10.0,
             eraser_width: 6.35,
             eraser_square: false,
             eraser_hardness: 0.5,
             eraser_strength: 1.0,
-            shadow_default: tracedraw_core::Shadow::default(),
             text_font: "Arial".into(),
             text_size_pt: 24.0,
             text_default_font: "Arial".into(),
@@ -4030,15 +3637,12 @@ impl App {
             palette_shades: None,
             palette_expanded: None,
             raster: std::cell::RefCell::new(crate::raster::Raster::default()),
-            effect_preview: Default::default(),
             node_drag_shown: None,
             visual_cache: std::cell::RefCell::new((u64::MAX, Default::default())),
             letters_cache: std::cell::RefCell::new((u64::MAX, Default::default())),
             fill_preview: false,
             outline_preview: false,
             recolor_preview: false,
-            pins_preview: false,
-            fx_preview: Default::default(),
             selected_cache: std::cell::RefCell::new(None),
             canvas_markers: Default::default(),
             mesh_grid_cache: Default::default(),
@@ -4119,20 +3723,11 @@ impl App {
             symbol_edit: None,
             draw_behind: false,
             clip_edit_marks: Vec::new(),
-            symmetry_edit: None,
-            symmetry_step: None,
-            grid_step: None,
-            grid_cell: Default::default(),
-            symmetry_turning: false,
-            symmetry_doc: Default::default(),
             symbol_live_doc: Default::default(),
             straight_text_doc: Default::default(),
             spline_preview_background: Default::default(),
             constrain_straight: Default::default(),
             page_spelling_marks: Default::default(),
-            pixel_edit: None,
-            pixel_opts: Default::default(),
-            pixel_kept: Default::default(),
             show_guides: true,
             selected_guides: Vec::new(),
             edit_master_guides: true,
@@ -4179,8 +3774,6 @@ impl App {
             benchmark: Default::default(),
             pan_inertia: Default::default(),
             font_sampler: Default::default(),
-            perspective: None,
-            effect_picker: Default::default(),
             comments: Default::default(),
             painterly: Default::default(),
             vo: Default::default(),
@@ -4264,17 +3857,12 @@ impl App {
             last_export: None,
             last_bg_remove: None,
             export_by_format: Vec::new(),
-            pending_copy_effect: None,
-            pending_copy_envelope: false,
             pending_replace: None,
             pending_copy_clip: false,
             scale_known: Default::default(),
             pending_copy_fill: false,
             fill_swatch_drag: None,
-            pending_clone_effect: None,
             options_labels: false,
-            navigator_open: false,
-            navigator_pinned: false,
             right_drag: None,
             right_drag_style: None,
             bar_drag: None,
@@ -4305,7 +3893,6 @@ impl App {
             picked_layer: None,
             selected_layers: Vec::new(),
             layer_clipboard: Vec::new(),
-            navigator_tex: None,
             options_label_index: 0,
             options_current_only: false,
             options_page_size_name: None,
@@ -4348,7 +3935,6 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             mcp_link: None,
             find_state: Default::default(),
-            select_same: Default::default(),
             step_repeat: Default::default(),
             step_preview: None,
             step_preview_shown: false,
@@ -4362,17 +3948,8 @@ impl App {
             rows_columns_preview: None,
             distribute_last: None,
             gap_live: None,
-            lens: Default::default(),
-            envelope_mode: Default::default(),
-            envelope_mapping: Default::default(),
-            envelope_mesh: (3, 3),
             grid_cut: crate::cut_tools::GridCut::default(),
             sector_cut: crate::cut_tools::SectorCut::default(),
-            envelope_drag: None,
-            envelope_box_cache: std::cell::RefCell::new((u64::MAX, u64::MAX, Default::default())),
-            bevel: Default::default(),
-            extrude: Default::default(),
-            extrude_drag: None,
             crop_area: None,
             crop_button_rects: None,
             opentype_button_rect: None,
@@ -4396,13 +3973,9 @@ impl App {
             color_model: 1,
             mixer_color: Color::cmyk_pct(0.0, 0.0, 0.0, 100.0),
             color_docker: Default::default(),
-            lens_synced_to: None,
-            bevel_synced_to: None,
-            pending_blend_path: false,
             pending_text_path: false,
             pending_rotate_lines: None,
             pending_palette_sample: false,
-            envelope_keep_lines: false,
             media_mode: crate::media::MediaMode::Calligraphic,
             media_preset: 0,
             media_spacing: 8.0,
@@ -4429,11 +4002,6 @@ impl App {
             locked_dockers: Vec::new(),
             docker_drag: None,
             docker_last: (DockerTab::Hints, true),
-            free_transform_last: Point::ZERO,
-            free_transform_mode: FreeTransformMode::Rotation,
-            free_transform_duplicate: false,
-            free_transform_reflected: false,
-            free_transform_group: None,
             field_run: None,
             roughen_amount: 2.0,
             brush: Default::default(),
@@ -4446,9 +4014,6 @@ impl App {
             dimension_dragging: false,
             callout_style: Default::default(),
             callouts_checked: 0,
-            blends_checked: 0,
-            path_patterns_checked: 0,
-            path_pattern_step: None,
             palette_gen: crate::palette_gen::Generator::default(),
             live_fits_checked: 0,
             live_handle_cache: Default::default(),
@@ -4460,18 +4025,14 @@ impl App {
             recognize: Default::default(),
             sketch: Default::default(),
             sketch_last: None,
-            effect_edit_step: None,
-            shadow_step: None,
+            fit_live_step: None,
             deferred_keys: Vec::new(),
-            blend_rotation: 0.0,
             fill_node: None,
             live_font: None,
             live_merge: None,
             live_merge_was: None,
             live_arrow: None,
             live_axis: false,
-            blend_accel_objects: 0.0,
-            blend_accel_colors: 0.0,
             knife: Default::default(),
             segment_freehand: false,
             segment_close: false,
@@ -4517,9 +4078,7 @@ impl App {
             smoothing: None,
             smoothing_mark: None,
             selected_effect_node: None,
-            shadow_picked: None,
             mesh_more_nodes: None,
-            envelope_more_nodes: None,
             mesh_eyedropper: false,
             docs: Vec::new(),
             active_doc: 0,
@@ -5229,12 +4788,8 @@ impl App {
             my_shape: self.my_shape,
             eyedropper_groups: self.eyedropper_groups,
             eyedropper_sample: self.eyedropper_sample,
-            free_transform_mode: self.free_transform_mode,
             node_lasso: self.node_lasso,
             node_lasso_keeps: self.node_lasso_keeps,
-            blend_rotation: self.blend_rotation,
-            blend_accel_objects: self.blend_accel_objects,
-            blend_accel_colors: self.blend_accel_colors,
             polygon_points: self.polygon_points,
             star_sharpness: self.star_sharpness,
             star_complex: self.star_complex,
@@ -5258,8 +4813,6 @@ impl App {
             graph_radial: self.graph_radial,
             graph_rings: self.graph_rings,
             graph_spokes: self.graph_spokes,
-            blend_steps: self.blend_steps,
-            contour: self.contour,
             eraser_width: self.eraser_width,
             eraser_square: self.eraser_square,
             eraser_hardness: self.eraser_hardness,
@@ -5267,9 +4820,6 @@ impl App {
             text_font: self.text_default_font.clone(),
             text_size_pt: self.text_default_size,
             text_hyphenation: self.text_hyphenation,
-            envelope_mode: self.envelope_mode.id().into(),
-            envelope_mapping: self.envelope_mapping.id().into(),
-            envelope_keep_lines: self.envelope_keep_lines,
             mesh_rows: self.mesh_rows,
             mesh_cols: self.mesh_cols,
             smart_fill_mode: self.area_fill_mode,
@@ -5284,8 +4834,6 @@ impl App {
             brush: self.brush,
             dimension_style: self.dimension_style.clone(),
             callout_style: self.callout_style.clone(),
-            distort: self.distort,
-            extrude: self.extrude,
             connector_radius: self.connector_radius,
             recognize: self.recognize,
             sketch: self.sketch,
@@ -5335,12 +4883,8 @@ impl App {
             2 | 5 => t.eyedropper_sample,
             _ => 1,
         };
-        self.free_transform_mode = t.free_transform_mode;
         self.node_lasso = t.node_lasso;
         self.node_lasso_keeps = t.node_lasso_keeps;
-        self.blend_rotation = finite(t.blend_rotation, -3600.0, 3600.0, 0.0);
-        self.blend_accel_objects = finite(t.blend_accel_objects, -1.0, 1.0, 0.0);
-        self.blend_accel_colors = finite(t.blend_accel_colors, -1.0, 1.0, 0.0);
         self.polygon_points = t.polygon_points.clamp(3, 500);
         // Negative: inverted stars (#1331).
         self.star_sharpness = finite(t.star_sharpness, -1.0, 1.0, 0.5);
@@ -5376,8 +4920,6 @@ impl App {
         self.graph_radial = t.graph_radial;
         self.graph_rings = t.graph_rings.clamp(1, 1000);
         self.graph_spokes = t.graph_spokes.clamp(0, 1000);
-        self.blend_steps = t.blend_steps.clamp(1, 999);
-        self.contour = t.contour.clamped();
         self.eraser_width = finite(t.eraser_width, 0.025, 2540.0, 6.35);
         self.eraser_square = t.eraser_square;
         self.eraser_hardness = finite(t.eraser_hardness, 0.0, 1.0, 0.5);
@@ -5389,9 +4931,6 @@ impl App {
         self.text_default_font = self.text_font.clone();
         self.text_default_size = self.text_size_pt;
         self.text_hyphenation = t.text_hyphenation;
-        self.envelope_mode = tracedraw_core::envelope::Mode::from_id(&t.envelope_mode);
-        self.envelope_mapping = tracedraw_core::envelope::Mapping::from_id(&t.envelope_mapping);
-        self.envelope_keep_lines = t.envelope_keep_lines;
         self.mesh_rows = t.mesh_rows.clamp(1, 50);
         self.mesh_cols = t.mesh_cols.clamp(1, 50);
         self.area_fill_mode = t.smart_fill_mode.min(2);
@@ -5411,8 +4950,6 @@ impl App {
         };
         self.connector_radius = finite(t.connector_radius, 0.0, 1000.0, 3.0);
         self.callout_style = t.callout_style.clamped();
-        self.distort = t.distort.clamped();
-        self.extrude = t.extrude.clamped();
         self.recognize = crate::recognize::RecognizeSettings {
             recognition: t.recognize.recognition.min(5),
             smoothing: t.recognize.smoothing.min(5),
@@ -5676,14 +5213,9 @@ impl App {
         }
     }
 
-    /// The drawing's dockers: as they are now, or as they were left when
-    /// the image editing mode put its own in their place.
+    /// The drawing's dockers.
     pub fn main_docker_setup(&self) -> crate::settings::DockerSetup {
-        self.pixel_edit
-            .as_ref()
-            .and_then(|pe| pe.main_dockers.as_ref())
-            .map(|m| m.0.clone())
-            .unwrap_or_else(|| self.docker_setup())
+        self.docker_setup()
     }
 
     /// Put the dockers back as `setup` says; names of no docker are
@@ -5698,7 +5230,6 @@ impl App {
             };
             DockerTab::ALL
                 .iter()
-                .chain(DockerTab::PIXEL.iter())
                 .copied()
                 .find(|t| t.key() == k)
         };
@@ -7235,7 +6766,7 @@ impl App {
             self.engine.instance(),
             self.engine.revision(),
             self.page,
-            self.symmetry_edit,
+            None,
         );
         if let Ok(cache) = self.selected_cache.try_borrow() {
             if let Some(c) = cache.as_ref() {
@@ -7523,10 +7054,6 @@ impl App {
         if !s.has_live_effects() {
             return s.bounds();
         }
-        // The symmetry being edited: the object's own box, as picked.
-        if let Some(own) = self.without_edited_symmetry(s) {
-            return own.visual_bounds();
-        }
         let revision = self.engine.revision();
         let Ok(mut cache) = self.visual_cache.try_borrow_mut() else {
             return s.visual_bounds();
@@ -7550,10 +7077,7 @@ impl App {
         if !s.starts_linked_blend() {
             return self.visual_bounds(s);
         }
-        match self.without_edited_symmetry(s) {
-            Some(own) => own.own_visual_bounds(),
-            None => s.own_visual_bounds(),
-        }
+        s.own_visual_bounds()
     }
 
     pub fn run(&mut self, cmd: Command) {
@@ -7605,18 +7129,11 @@ impl App {
                 .collect(),
             _ => Vec::new(),
         };
-        self.break_clone_links_for(&cmd);
-        let keep = self.edited_lines_kept(std::slice::from_ref(&cmd));
         let live_groups = self.live_groups_moved_in(&cmd);
         if let Err(e) = self.engine.run(&cmd) {
             self.status = format!("{}: {e}", cmd.label());
             self.repeat_refs.clear();
             return;
-        }
-        if let Some(k) = keep {
-            if let Err(e) = self.engine.amend(&k) {
-                self.status = e.to_string();
-            }
         }
         if let Some(k) = self.drawn_behind(&cmd) {
             if let Err(e) = self.engine.amend(&k) {
@@ -7640,7 +7157,6 @@ impl App {
             self.renumber_default_pages();
             self.sync_layer_ranges(None);
         }
-        self.sync_effect_clones_for(&cmd);
         self.sync_object_clones();
         if let Command::SetLayerScope { layer, .. } | Command::SetLayerPageRange { layer, .. } =
             &cmd
@@ -7744,7 +7260,6 @@ impl App {
             .table_edit
             .as_ref()
             .is_some_and(|edit| clip || moving(edit.shape));
-        let symmetry = self.symmetry_edit.is_some_and(|id| clip || moving(id));
         let crop = self.crop_area.is_some() && (clip || self.selection.iter().copied().any(moving));
         let curve = self.curve.is_some() && (clip || self.selection.iter().copied().any(moving));
         let focused = (clip && !self.focus.is_empty()) || self.focus.iter().copied().any(moving);
@@ -7761,9 +7276,6 @@ impl App {
             self.table_edit = None;
             self.ime_preedit.clear();
         }
-        if symmetry {
-            self.finish_symmetry_edit();
-        }
         if focused {
             self.exit_focus();
         }
@@ -7771,7 +7283,7 @@ impl App {
             self.crop_area = None;
             self.crop_drag = None;
         }
-        text || clip || curve || table || symmetry || crop || focused
+        text || clip || curve || table || crop || focused
     }
 
     pub(crate) fn prepare_layer_range_change(&mut self, id: LayerId) {
@@ -7782,7 +7294,6 @@ impl App {
             && self.clip_frame_edit.is_none()
             && self.curve.is_none()
             && self.table_edit.is_none()
-            && self.symmetry_edit.is_none()
             && self.crop_area.is_none()
         {
             return;
@@ -7825,7 +7336,6 @@ impl App {
             .into_iter()
             .chain(clip)
             .chain(table)
-            .chain(self.symmetry_edit)
             .chain(
                 self.selection
                     .iter()
@@ -7864,7 +7374,6 @@ impl App {
             && self.picked_layer.is_none()
             && self.text_edit.is_none()
             && self.table_edit.is_none()
-            && self.symmetry_edit.is_none()
             && self.focus.is_empty()
         {
             return;
@@ -7891,11 +7400,7 @@ impl App {
             .table_edit
             .as_ref()
             .is_some_and(|edit| shapes.contains(&edit.shape));
-        let symmetry = self.symmetry_edit.is_some_and(|id| shapes.contains(&id));
         let focused = self.focus.iter().any(|id| shapes.contains(id));
-        if symmetry {
-            self.finish_symmetry_edit();
-        }
         let selection = self
             .selection
             .iter()
@@ -7903,7 +7408,7 @@ impl App {
             .filter(|id| !shapes.contains(id))
             .collect::<Vec<_>>();
         let changed = selection.len() != self.selection.len();
-        if !(picked || text || table || symmetry || focused || changed) {
+        if !(picked || text || table || focused || changed) {
             return;
         }
         if changed {
@@ -8021,7 +7526,6 @@ impl App {
         }
         if self.tool != tool {
             self.zoom_one_shot = false;
-            self.end_free_transform_group();
             self.finish_curve();
             self.finish_text();
             self.table_edit = None;
@@ -8080,7 +7584,6 @@ impl App {
         if let [id] = self.selection.as_slice() {
             self.style_source = Some(*id);
         }
-        self.shadow_picked = None;
         self.marquee_selection = None;
         self.rotate_mode = false;
         self.node_selection.clear();
@@ -8152,10 +7655,6 @@ impl App {
         self.take_last_style(&mut shape);
         style(&mut shape);
         self.run(Command::AddShape { layer, shape });
-        // Drawn while a symmetry is edited: part of it.
-        if self.symmetry_edit.is_some() {
-            self.join_symmetry(&[id]);
-        }
         Some(id)
     }
 
@@ -8656,7 +8155,7 @@ impl App {
             .into_iter()
             .filter(|(p, _)| !matches!(&last, ShapeKind::Path { path, .. } if path == p))
             .collect();
-        if prior.is_empty() || self.symmetry_edit.is_some() {
+        if prior.is_empty() {
             let id = self.new_shape(last);
             if let Some(id) = id {
                 self.note_pen_curve_step(id, first, last_end);
@@ -9114,6 +8613,52 @@ impl App {
         }
     }
 
+    /// The objects Select All takes: those of the current page's
+    /// unlocked layers neither locked nor holding a locked object (the
+    /// contents only while a clip frame's are edited).
+    pub fn selectable_ids(&self) -> Vec<ShapeId> {
+        fn holds_locked(s: &tracedraw_core::Shape) -> bool {
+            s.locked
+                || match &s.kind {
+                    ShapeKind::Group { children } => children.iter().any(holds_locked),
+                    ShapeKind::ClipFrame { frame, contents } => {
+                        holds_locked(frame) || contents.iter().any(holds_locked)
+                    }
+                    _ => false,
+                }
+        }
+        self.page_layers()
+            .into_iter()
+            .filter(|l| !l.locked && self.layer_in_reach(l.id))
+            .flat_map(|l| &l.shapes)
+            .filter(|s| !holds_locked(s))
+            .map(|s| s.id)
+            .filter(|id| !self.outside_clip_edit(*id))
+            .collect()
+    }
+
+    /// Edit > Select All > Text and a double click on the Text tool (#4575).
+    pub fn select_all_text(&mut self, add: bool) {
+        let is_text = |s: &tracedraw_core::Shape| s.visible && matches!(s.kind, ShapeKind::Text { .. });
+        let texts: Vec<ShapeId> = match self.focus_group_members_on_page() {
+            Some(members) => members.iter().filter(|s| is_text(s)).map(|s| s.id).collect(),
+            None => self
+                .selectable_ids()
+                .into_iter()
+                .filter_map(|id| self.doc().find_shape(id))
+                .filter(|s| is_text(s))
+                .map(|s| s.id)
+                .collect(),
+        };
+        let mut ids = if add { self.selection.clone() } else { Vec::new() };
+        for id in texts {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        self.select(ids);
+    }
+
     pub fn select_all(&mut self) {
         // With facing pages the whole spread shown is taken (#3744).
         if self.focus_shape_on_page().is_none() {
@@ -9200,7 +8745,6 @@ impl App {
             cmds.push(Command::AddSymbol { symbol });
         }
         crate::textflow::relink_copies(&cb.shapes, &mut copies);
-        self.unlink_foreign_blend_ends(&mut copies);
         // Copies of connected objects still in the drawing come with
         // their connectors (#476).
         // Only objects of this drawing count (the same id and identity):
@@ -9217,10 +8761,7 @@ impl App {
         // off to one side of a large one (#4755).
         if let Some(from) = cb.page_center {
             let d = self.page_rect().center() - from;
-            if d.hypot() > 1e-9
-                && !self.editing_clip_contents()
-                && self.symmetry_edit.is_none()
-            {
+            if d.hypot() > 1e-9 && !self.editing_clip_contents() {
                 let t = Affine::translate(d);
                 for s in &mut copies {
                     s.transform = t * s.transform;
@@ -9232,9 +8773,7 @@ impl App {
         // Pasted wholly beside the page, with the desktop taking such
         // objects: onto the desktop layer (#3100).
         let layer = match copies.iter().map(|s| s.bounds()).reduce(|a, b| a.union(b)) {
-            Some(all) if !self.editing_clip_contents() && self.symmetry_edit.is_none() => {
-                self.layer_beside_page(layer, all)
-            }
+            Some(all) if !self.editing_clip_contents() => self.layer_beside_page(layer, all),
             _ => layer,
         };
         let moved = layer;
@@ -9268,23 +8807,19 @@ impl App {
             crate::ui::writing_tools::apply_custom_hyphens(self, &ids);
         }
         self.select(ids.clone());
-        if self.symmetry_edit.is_some() {
-            self.join_symmetry(&ids);
-        }
     }
 
     /// The layer each object of `cb` is pasted on (#5622): the one it
     /// was copied from, when that is in this drawing, shows on this page
     /// and can take objects; else `active`. A layer made active in the
     /// Objects docker after the copy takes them all, and so does the
-    /// active one while a clip frame's contents or a symmetry are edited.
+    /// active one while a clip frame's contents are edited.
     fn copied_layers(&self, cb: &Clipboard, active: LayerId) -> Vec<LayerId> {
         let n = cb.shapes.len();
         let Some(from) = cb.from.as_ref().filter(|f| {
             f.drawing == self.engine.instance()
                 && f.picked == self.picked_layer
                 && !self.editing_clip_contents()
-                && self.symmetry_edit.is_none()
         }) else {
             return vec![active; n];
         };
@@ -9552,9 +9087,6 @@ impl App {
         self.last_duplicate = pairs;
         self.last_duplicate_in_place = false;
         self.forgotten_duplicate = None;
-        if self.symmetry_edit.is_some() {
-            self.join_symmetry(&ids);
-        }
     }
 
     /// Copies take the centre of rotation moved for their originals, at
@@ -9582,19 +9114,7 @@ impl App {
     /// start or end object alone, and the blend is grouped with both
     /// (#1842).
     fn group_members(&self) -> Vec<ShapeId> {
-        let mut out = self.selection.clone();
-        for (start, e) in self.selected_blends() {
-            let end = match e {
-                tracedraw_core::live::Effect::Blend { end_id, .. } => end_id,
-                _ => None,
-            };
-            for id in std::iter::once(start).chain(end) {
-                if !out.contains(&id) && self.doc().shape(id).is_ok() {
-                    out.push(id);
-                }
-            }
-        }
-        out
+        self.selection.clone()
     }
 
     /// Object > Group can run: two objects or more are selected, or a
@@ -9649,44 +9169,8 @@ impl App {
             }
         }
         self.selection.clear();
-        // A group's drop shadow stays where it showed (#3831): it was the
-        // group's own, cast by all its objects together, and went with the
-        // group. It comes out as the bitmap Break Drop Shadow Apart makes,
-        // just behind the group's objects, in the same undo step.
-        let mut shadows = Vec::new();
-        for g in &groups {
-            let Some(s) = self
-                .doc()
-                .shape_on_page(*g)
-                .filter(|s| s.shadow.is_some_and(|sh| sh.opacity > 0.0))
-            else {
-                continue;
-            };
-            let Ok((layer, _)) = self.doc().locate(*g) else {
-                continue;
-            };
-            if let Some(bitmap) = self.shadow_bitmap(&s) {
-                let id = bitmap.id;
-                shadows.push(Command::AddShape {
-                    layer,
-                    shape: bitmap,
-                });
-                shadows.push(Command::PlaceBeside {
-                    shapes: vec![id],
-                    reference: *g,
-                    in_front: false,
-                });
-            }
-        }
-        if shadows.is_empty() {
-            for g in groups {
-                self.run(Command::Ungroup { group: g });
-            }
-        } else {
-            shadows.extend(groups.into_iter().map(|group| Command::Ungroup { group }));
-            if let Err(e) = self.engine.run_batch("Ungroup", &shadows) {
-                self.status = e.to_string();
-            }
+        for g in groups {
+            self.run(Command::Ungroup { group: g });
         }
         let mut have: std::collections::HashSet<ShapeId> = members.iter().copied().collect();
         for id in self.added_top_level_ids(&before) {
@@ -10397,46 +9881,15 @@ impl App {
         }
     }
 
-    /// The symmetry being edited, when `cmds` move or scale it: a command
-    /// that puts its effects back as they are now. While a symmetry is
-    /// edited its mirror lines stay where they are as its object is moved,
-    /// scaled or turned; out of edit mode they go with the object
-    /// (`Shape::transform_by`).
-    pub fn edited_lines_kept(&self, cmds: &[Command]) -> Option<Command> {
-        let id = self.symmetry_edit?;
-        cmds.iter()
-            .any(|c| matches!(c, Command::TransformShapes { shapes, .. } if shapes.contains(&id)))
-            .then(|| self.effects_as_now(id))
-            .flatten()
-    }
-
-    /// [`Engine::run_batch`] keeping the edited symmetry's mirror lines
-    /// in place (see [`App::edited_lines_kept`]), in the same undo step.
+    /// `Batch` helper: run `cmds` and record any new palette colours.
     pub fn run_batch_keeping_lines(
         &mut self,
         label: &'static str,
         cmds: &[Command],
     ) -> tracedraw_core::Result<()> {
-        let keep = self.edited_lines_kept(cmds);
         self.engine.run_batch(label, cmds)?;
-        if let Some(k) = keep {
-            self.engine.amend(&k)?;
-        }
         self.remember_colors_of(cmds);
         Ok(())
-    }
-
-    /// Put `id`'s live effects back as they are now (those switched off
-    /// too), for a command that changes only the space an outline is
-    /// written in, not where it is: a TransformShapes doing that would
-    /// carry a symmetry's mirror lines away from the outline.
-    pub fn effects_as_now(&self, id: ShapeId) -> Option<Command> {
-        let s = self.doc().find_shape(id)?;
-        Some(Command::SetEffectStack {
-            shape: id,
-            effects: s.effects.clone(),
-            parked: s.parked_effects.clone(),
-        })
     }
 
     pub fn transform_selection(&mut self, t: Affine) {
@@ -10549,10 +10002,6 @@ impl App {
         if self.undo_duplicate_deselect() {
             return;
         }
-        // Invert Selection or Select Similar just made (#2002).
-        if self.undo_selection_step() {
-            return;
-        }
         let step = self.engine.last_step_id();
         // The creation step may remove the curve, so check its source layer
         // before swapping the document rather than looking it up afterwards.
@@ -10598,9 +10047,6 @@ impl App {
             return;
         }
         self.curve_steps.clear();
-        if self.redo_selection_step() {
-            return;
-        }
         if self.engine.redo_label().is_some() {
             self.prepare_shared_layer_editing();
         }
@@ -16551,16 +15997,11 @@ mod tests {
         app.color_docker.live = false;
         app.align_to = crate::ops2::AlignTo::PageCenter;
         app.distribute_to = crate::ops::DistributeTo::Page;
-        app.envelope_mode = tracedraw_core::envelope::Mode::DoubleArc;
-        app.envelope_mapping = tracedraw_core::envelope::Mapping::Vertical;
-        app.envelope_keep_lines = true;
         app.mesh_rows = 4;
         app.area_outline_mode = 1;
         app.area_outline_width = 1.5;
         app.callout_style.shape = crate::callouts::CalloutShape::Ellipse;
         app.callout_style.gap = 2.5;
-        app.distort.mode = crate::distort_tool::DistortMode::Zipper;
-        app.distort.frequency = 9;
         // The palette starts at the bottom; moved to the right, it stays.
         use crate::ui::bars::{move_bar, Bar, Dock};
         assert_eq!(app.settings.bars.dock(Bar::Palette), Dock::Bottom);
@@ -16589,24 +16030,11 @@ mod tests {
         assert_eq!(next.align_to, crate::ops2::AlignTo::PageCenter);
         assert_eq!(next.distribute_to, crate::ops::DistributeTo::Page);
         assert_eq!(next.settings.bars.dock(Bar::Palette), Dock::Right);
-        assert_eq!(
-            next.envelope_mode,
-            tracedraw_core::envelope::Mode::DoubleArc
-        );
-        assert_eq!(
-            next.envelope_mapping,
-            tracedraw_core::envelope::Mapping::Vertical
-        );
-        assert!(next.envelope_keep_lines);
         assert_eq!(next.mesh_rows, 4);
         assert_eq!((next.area_outline_mode, next.area_outline_width), (1, 1.5));
         assert_eq!(
             (next.callout_style.shape, next.callout_style.gap),
             (crate::callouts::CalloutShape::Ellipse, 2.5)
-        );
-        assert_eq!(
-            (next.distort.mode, next.distort.frequency),
-            (crate::distort_tool::DistortMode::Zipper, 9)
         );
         // Values out of range in a file edited by hand are brought in.
         let mut odd = next.settings.clone();
@@ -16640,19 +16068,15 @@ mod tests {
     /// the Blend tool's rotation and acceleration went back to a first
     /// start's at every start: they are kept now.
     #[test]
-    fn common_shapes_eyedropper_free_transform_and_blend_choices_survive_a_restart() {
+    fn common_shapes_eyedropper_and_free_transform_choices_survive_a_restart() {
         let mut app = App::headless();
         app.common_shape = crate::tools2::CommonShape::ALL[3];
         app.my_shape = Some(42);
         app.eyedropper_groups.size = true;
         app.eyedropper_groups.fill = false;
         app.eyedropper_sample = 5;
-        app.free_transform_mode = FreeTransformMode::Skew;
         app.node_lasso = true;
         app.node_lasso_keeps = true;
-        app.blend_rotation = 90.0;
-        app.blend_accel_objects = 0.4;
-        app.blend_accel_colors = -0.3;
         app.sync_settings();
         let text = serde_json::to_string(&app.settings).expect("saved");
         let read: crate::settings::Settings = serde_json::from_str(&text).expect("read");
@@ -16662,23 +16086,15 @@ mod tests {
         assert_eq!(next.my_shape, Some(42));
         assert_eq!(next.eyedropper_groups, app.eyedropper_groups);
         assert_eq!(next.eyedropper_sample, 5);
-        assert_eq!(next.free_transform_mode, FreeTransformMode::Skew);
         assert!(next.node_lasso && next.node_lasso_keeps);
-        assert_eq!(next.blend_rotation, 90.0);
-        assert_eq!(next.blend_accel_objects, 0.4);
-        assert_eq!(next.blend_accel_colors, -0.3);
         // A file edited by hand: an unknown shape keeps the current one,
         // and values outside the bars come back into them.
         let mut odd = next.tool_prefs();
         odd.common_shape = "no.such.shape".into();
         odd.eyedropper_sample = 3;
-        odd.blend_accel_objects = 7.0;
-        odd.blend_rotation = f64::NAN;
         next.apply_tool_prefs(&odd);
         assert_eq!(next.common_shape, crate::tools2::CommonShape::ALL[3]);
         assert_eq!(next.eyedropper_sample, 1);
-        assert_eq!(next.blend_accel_objects, 1.0);
-        assert_eq!(next.blend_rotation, 0.0);
     }
 
     /// The preferences are saved when something changed, not every

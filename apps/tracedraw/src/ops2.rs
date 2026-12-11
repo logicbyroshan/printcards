@@ -785,7 +785,6 @@ impl App {
                     .collect();
                 self.run(Command::PlaceInGroup { shapes, group });
                 self.select(vec![group]);
-                self.open_docker(crate::app::DockerTab::Effects);
                 return;
             }
         }
@@ -826,7 +825,6 @@ impl App {
             true,
         );
         self.engine.end_group(mark, "Merge Shapes");
-        self.open_docker(crate::app::DockerTab::Effects);
     }
 
     /// The innermost merged group (Merge Shapes) holding `id`, if any.
@@ -841,7 +839,6 @@ impl App {
     /// Add or replace a live effect on the selected objects.
     pub fn push_effect(&mut self, effect: Effect, replace_same_kind: bool) {
         let shapes = self.selected_shapes();
-        let ids: Vec<ShapeId> = shapes.iter().map(|s| s.id).collect();
         let mut cmds = Vec::new();
         for s in shapes {
             let mut effects = s.effects.clone();
@@ -868,59 +865,9 @@ impl App {
         if cmds.is_empty() {
             return;
         }
-        // A slider dragged or a field typed in a panel or on the bar: the
-        // changes of one effect on the same objects, with nothing else in
-        // between, are one undo step.
-        let key = (
-            self.engine.revision(),
-            ids,
-            format!("{:?}", std::mem::discriminant(&effect)),
-        );
-        if replace_same_kind
-            && self.engine.undo_label() == Some("Effect")
-            && self.effect_edit_step.as_ref() == Some(&key)
-        {
-            let _ = self.engine.undo();
-        }
         if let Err(e) = self.engine.run_batch("Effect", &cmds) {
             self.status = e.to_string();
-            return;
         }
-        self.effect_edit_step = Some((self.engine.revision(), key.1, key.2));
-    }
-
-    /// The first selected object's inner shadow: its offset and its
-    /// style (#2473).
-    pub fn selected_inner_shadow_at(
-        &self,
-    ) -> Option<(tracedraw_core::geometry::Vec2, crate::app::InnerShadowStyle)> {
-        self.selected_shapes().first().and_then(|s| {
-            s.effects.iter().find_map(|e| match e {
-                Effect::InnerShadow {
-                    offset,
-                    color,
-                    opacity,
-                    blur,
-                    merge,
-                    spread,
-                } => Some((
-                    *offset,
-                    crate::app::InnerShadowStyle {
-                        color: *color,
-                        opacity: *opacity,
-                        blur: *blur,
-                        merge: *merge,
-                        spread: *spread,
-                    },
-                )),
-                _ => None,
-            })
-        })
-    }
-
-    /// The style of the first selected object's inner shadow.
-    pub fn selected_inner_shadow(&self) -> Option<crate::app::InnerShadowStyle> {
-        self.selected_inner_shadow_at().map(|(_, s)| s)
     }
 
     pub fn remove_effects_of_kind(&mut self, like: &Effect) {
@@ -1068,32 +1015,14 @@ impl App {
         let mut new_sel = Vec::new();
         let mut grouped = Vec::new();
         for mut s in shapes {
-            // The drop shadow becomes a bitmap of its own just behind the
-            // object, as Break Drop Shadow Apart makes it: an object with
-            // a shadow and nothing else flattened to nothing (#2674).
             if !group_steps && s.shadow.is_some_and(|sh| sh.opacity > 0.0) {
                 if let Ok((layer, _)) = self.doc().shape(s.id) {
-                    let layer = layer.id;
-                    if let Some(bitmap) = self.shadow_bitmap(&s) {
-                        let new_id = bitmap.id;
-                        cmds.extend([
-                            Command::AddShape {
-                                layer,
-                                shape: bitmap,
-                            },
-                            Command::OrderRelative {
-                                shapes: vec![new_id],
-                                reference: s.id,
-                                in_front: false,
-                            },
-                            Command::SetShadow {
-                                shapes: vec![s.id],
-                                shadow: None,
-                            },
-                        ]);
-                        new_sel.push(new_id);
-                        s.shadow = None;
-                    }
+                    let _ = layer;
+                    cmds.push(Command::SetShadow {
+                        shapes: vec![s.id],
+                        shadow: None,
+                    });
+                    s.shadow = None;
                 }
             }
             // The objects of a group are flattened inside it, the group
@@ -1261,12 +1190,6 @@ impl App {
     fn flattened_member(&mut self, c: &Shape) -> Vec<Shape> {
         let mut out = Vec::new();
         let mut c = c.clone();
-        if c.shadow.is_some_and(|sh| sh.opacity > 0.0) {
-            if let Some(bitmap) = self.shadow_bitmap(&c) {
-                out.push(bitmap);
-                c.shadow = None;
-            }
-        }
         if let ShapeKind::Group { children } = &c.kind {
             let mut flat = Vec::new();
             for k in children.clone() {
@@ -1291,104 +1214,6 @@ impl App {
         out
     }
 
-    /// Object > Symmetry > Create New Symmetry (Alt+S): one vertical mirror
-    /// line at the right edge of the selection. Several selected objects
-    /// become one symmetry group (grouped first), so they are mirrored
-    /// together and each can still be picked inside it with Ctrl+click.
-    /// One undo step.
-    pub fn create_symmetry(&mut self) {
-        let mut shapes = self.selected_shapes();
-        if shapes.is_empty() {
-            // Nothing selected: an empty symmetry, its mirror line down
-            // the middle of the page, straight into editing it; what is
-            // drawn then joins it (#2995).
-            self.create_empty_symmetry();
-            return;
-        }
-        let Some(b) = self.selection_bounds() else {
-            return;
-        };
-        let center = Point::new(b.x1, b.center().y);
-        let mut first = true;
-        if shapes.len() > 1 {
-            let ids: Vec<ShapeId> = shapes.iter().map(|s| s.id).collect();
-            if let Err(e) = self
-                .engine
-                .run_with_label(&Command::Group { shapes: ids }, "Symmetry")
-            {
-                self.status = e.to_string();
-                return;
-            }
-            first = false;
-            let Some(g) = self.newest_group() else {
-                return;
-            };
-            self.selection = vec![g];
-            shapes = self.selected_shapes();
-        }
-        for s in shapes {
-            let mut effects = s.effects.clone();
-            effects.retain(|e| !matches!(e, Effect::Symmetry { .. }));
-            effects.push(Effect::Symmetry {
-                center,
-                angle: 90.0,
-                lines: 1,
-                rotate: false,
-            });
-            let cmd = Command::SetEffects {
-                shape: s.id,
-                effects,
-            };
-            let r = if first {
-                first = false;
-                self.engine.run_with_label(&cmd, "Symmetry")
-            } else {
-                self.engine.amend(&cmd)
-            };
-            if let Err(e) = r {
-                self.status = e.to_string();
-            }
-        }
-        // Straight into editing it, as Edit Symmetry does.
-        self.edit_symmetry();
-    }
-
-    /// Object > Symmetry > Create New Symmetry with nothing selected
-    /// (#2995): an empty symmetry group on the active layer, mirroring
-    /// about a vertical line through the page's centre, in editing. A
-    /// symmetry finished with nothing drawn in it goes away.
-    fn create_empty_symmetry(&mut self) {
-        let Some(layer) = self.active_layer() else {
-            return;
-        };
-        let center = self.page_rect().center();
-        let id = self.engine.new_shape_id();
-        let mut g = Shape::new(
-            id,
-            ShapeKind::Group {
-                children: Vec::new(),
-            },
-        );
-        g.fill = Fill::None;
-        g.stroke = None;
-        g.name = Some("Symmetry".into());
-        g.effects.push(Effect::Symmetry {
-            center,
-            angle: 90.0,
-            lines: 1,
-            rotate: false,
-        });
-        if let Err(e) = self
-            .engine
-            .run_with_label(&Command::AddShape { layer, shape: g }, "Symmetry")
-        {
-            self.status = e.to_string();
-            return;
-        }
-        self.selection = vec![id];
-        self.edit_symmetry();
-    }
-
     /// The group added last on the page's layers (the one a Group
     /// command just made).
     fn newest_group(&self) -> Option<ShapeId> {
@@ -1398,195 +1223,6 @@ impl App {
             .filter(|s| matches!(s.kind, ShapeKind::Group { .. }))
             .max_by_key(|s| s.id)
             .map(|g| g.id)
-    }
-
-    /// Objects made while a symmetry is edited (drawn, pasted,
-    /// duplicated) join it: the symmetry group takes them in (an object
-    /// that was alone with the symmetry becomes a group of it and them,
-    /// the symmetry moving to the group). Folded into the step that made
-    /// the objects, so one Undo takes both back. The new objects stay
-    /// selected, inside the group.
-    pub fn join_symmetry(&mut self, ids: &[ShapeId]) {
-        let Some(g) = self.symmetry_editing() else {
-            return;
-        };
-        let ids: Vec<ShapeId> = ids
-            .iter()
-            .copied()
-            .filter(|id| self.doc().top_level_of(*id).is_some_and(|t| t != g))
-            .collect();
-        if ids.is_empty() {
-            return;
-        }
-        let Some(group) = self.doc().find_shape(g).cloned() else {
-            return;
-        };
-        let symmetry: Vec<Effect> = group
-            .effects
-            .iter()
-            .filter(|e| matches!(e, Effect::Symmetry { .. }))
-            .cloned()
-            .collect();
-        let mut members: Vec<ShapeId> = Vec::new();
-        let mut cmds: Vec<Command> = Vec::new();
-        match &group.kind {
-            ShapeKind::Group { children } => {
-                // The members come out of the group and into a new one
-                // with the newcomers; the group itself goes.
-                members.extend(children.iter().map(|c| c.id));
-                cmds.push(Command::Ungroup { group: g });
-            }
-            _ => {
-                // The lone object keeps its other effects; the symmetry
-                // moves to the group of it and the newcomers.
-                members.push(g);
-                let rest: Vec<Effect> = group
-                    .effects
-                    .iter()
-                    .filter(|e| !matches!(e, Effect::Symmetry { .. }))
-                    .cloned()
-                    .collect();
-                cmds.push(Command::SetEffects {
-                    shape: g,
-                    effects: rest,
-                });
-            }
-        }
-        // A copy of the lone object came with a symmetry of its own: it
-        // goes, the group's mirrors the copy (two would mirror it twice).
-        for id in &ids {
-            if let Some(n) = self.doc().find_shape(*id) {
-                if n.effects
-                    .iter()
-                    .any(|e| matches!(e, Effect::Symmetry { .. }))
-                {
-                    cmds.push(Command::SetEffects {
-                        shape: *id,
-                        effects: n
-                            .effects
-                            .iter()
-                            .filter(|e| !matches!(e, Effect::Symmetry { .. }))
-                            .cloned()
-                            .collect(),
-                    });
-                }
-            }
-        }
-        members.extend(ids.iter().copied());
-        cmds.push(Command::Group { shapes: members });
-        for cmd in &cmds {
-            if let Err(e) = self.engine.amend(cmd) {
-                self.status = e.to_string();
-                return;
-            }
-        }
-        let Some(new) = self.newest_group() else {
-            return;
-        };
-        if let Err(e) = self.engine.amend(&Command::SetEffects {
-            shape: new,
-            effects: symmetry,
-        }) {
-            self.status = e.to_string();
-        }
-        self.symmetry_edit = Some(new);
-        self.selection = ids;
-    }
-
-    /// Object > Symmetry > Edit Symmetry (Alt+E): the symmetry editing
-    /// mode for the first selected object with a symmetry. The original is
-    /// outlined in red, its mirror lines show across the window and the
-    /// symmetry bar (Finish, mirror lines, centre, angle) floats at the
-    /// top left of the drawing window.
-    pub fn edit_symmetry(&mut self) {
-        if let Some((id, ..)) = self.selected_symmetry() {
-            self.symmetry_edit = Some(id);
-            // Measured from now on without the copies (as picked).
-            self.visual_cache.borrow_mut().1.clear();
-            self.select(vec![id]);
-            self.status = tr("status.editing_symmetry");
-        }
-    }
-
-    /// Object > Symmetry > Finish Editing Symmetry (Alt+Shift+E), and the
-    /// symmetry bar's Finish. The symmetry is then selected as one object:
-    /// the object picked inside it while editing stayed selected, so the
-    /// next drag moved that object alone, as if inside a group.
-    pub fn finish_symmetry_edit(&mut self) {
-        self.symmetry_turning = false;
-        self.symmetry_step = None;
-        *self.symmetry_doc.borrow_mut() = None;
-        if let Some(id) = self.symmetry_edit.take() {
-            self.status.clear();
-            // An empty symmetry (#2995) finished with nothing drawn in it
-            // goes, in the step that made it when nothing came between.
-            let empty = self
-                .doc()
-                .find_shape(id)
-                .is_some_and(|s| matches!(&s.kind, ShapeKind::Group { children } if children.is_empty()));
-            if empty {
-                if let Err(e) = self.engine.amend(&Command::DeleteShapes { shapes: vec![id] }) {
-                    self.status = e.to_string();
-                }
-                self.selection.retain(|s| *s != id);
-            }
-            self.raster.borrow_mut().invalidate();
-            // Nothing of the editing stays. The boxes measured while it was
-            // edited are the object's own (without the copies): measured
-            // again. A group of the symmetry entered by a double click on a
-            // member, or the Shape tool that switched to, would still pick
-            // a member instead of the whole.
-            self.visual_cache.borrow_mut().1.clear();
-            let inside = self
-                .focus_target()
-                .is_some_and(|f| f == id || self.doc().ancestors(f).contains(&id));
-            if inside {
-                self.exit_focus();
-            }
-            if self.tool == crate::tools::Tool::Shape {
-                self.set_tool(crate::tools::Tool::Pick);
-            }
-            if self.doc().find_shape(id).is_some() {
-                self.select(vec![id]);
-            }
-        }
-    }
-
-    /// The object whose symmetry is being edited, while it still has one;
-    /// the mode ends when it is gone or lost its symmetry. A group
-    /// remade by an Undo (see [`App::join_symmetry`]) hands the mode to
-    /// the page's symmetry object when there is one alone.
-    pub fn symmetry_editing(&mut self) -> Option<ShapeId> {
-        let id = self.symmetry_edit?;
-        let has = |s: &tracedraw_core::Shape| {
-            s.effects
-                .iter()
-                .any(|e| matches!(e, Effect::Symmetry { .. }))
-        };
-        if self.doc().find_shape(id).is_some_and(has) {
-            return Some(id);
-        }
-        let mut with: Vec<ShapeId> = self
-            .page_layers()
-            .into_iter()
-            .flat_map(|l| &l.shapes)
-            .filter(|s| has(s))
-            .map(|s| s.id)
-            .collect();
-        if with.len() == 1 {
-            let only = with.remove(0);
-            self.symmetry_edit = Some(only);
-            return Some(only);
-        }
-        self.symmetry_edit = None;
-        None
-    }
-
-    /// Object > Symmetry > Break Symmetry Link (Alt+X): the copies become
-    /// objects of their own, no longer following the original.
-    pub fn break_symmetry_link(&mut self) {
-        self.finish_symmetry_edit();
-        self.flatten_effects();
     }
 
     /// The symmetry effect of the first selected object.
@@ -1711,7 +1347,7 @@ impl App {
         } else {
             50.0
         };
-        let set = crate::effects_ui::TransparencySettings {
+        let set = crate::ui::transparency_docker::TransparencySettings {
             kind: 0,
             amount,
             merge: tracedraw_core::live::MergeMode::Normal,
@@ -2614,7 +2250,6 @@ impl App {
         // the source's take their place, carried to each target's box.
         // A blend joins two objects of its own and is left alone.
         if c.effects {
-            use crate::copy_effect::carried;
             use tracedraw_core::live::Effect;
             let is_blend = |e: &Effect| matches!(e, Effect::Blend { .. });
             let from: Vec<(Effect, bool)> = src
@@ -2632,7 +2267,7 @@ impl App {
                 let own = t.effect_stack();
                 let mut stack: Vec<(Effect, bool)> =
                     own.iter().filter(|(e, _)| is_blend(e)).cloned().collect();
-                stack.extend(from.iter().map(|(e, on)| (carried(e, src, t), *on)));
+                stack.extend(from.iter().cloned());
                 if stack != own {
                     let (effects, parked) = Shape::split_stack(stack);
                     cmds.push(Command::SetEffectStack {
@@ -2931,7 +2566,6 @@ impl App {
                 },
             },
         ];
-        cmds.extend(self.effects_as_now(keep));
         if !others.is_empty() {
             cmds.push(Command::DeleteShapes { shapes: others });
         }
@@ -4975,7 +4609,6 @@ impl App {
                         * s.transform.inverse(),
                 },
             ];
-            cmds.extend(self.effects_as_now(s.id));
             if let Err(e) = self.engine.run_batch("Straighten Text", &cmds) {
                 self.status = e.to_string();
             }
@@ -6710,186 +6343,6 @@ pub fn apply_case_runs(runs: &[&str], mode: CaseMode) -> Vec<String> {
 }
 
 impl App {
-    /// Clear Blend: the selection's blends go (both objects stay).
-    pub fn clear_blend(&mut self) {
-        self.change_blends("Clear Blend", |_| None);
-    }
-
-    /// Blend the two selected objects: the first becomes the start with a
-    /// live Blend effect, the second stays an object of its own, the
-    /// blend's end (see `blend_link`). Three or more objects blend one
-    /// into the next in the order they were picked, a chain of blends in
-    /// one undo step, each with the same settings (#4389).
-    pub fn blend_selection(
-        &mut self,
-        steps: u32,
-        accel_objects: f64,
-        accel_colors: f64,
-        rotation: f64,
-    ) {
-        let shapes = self.selected_shapes();
-        if shapes.len() < 2 {
-            return;
-        }
-        let mut cmds = Vec::new();
-        for pair in shapes.windows(2) {
-            let start = &pair[0];
-            let Some(end) = self.doc().shape_on_page(pair[1].id) else {
-                return;
-            };
-            let mut effects = start.effects.clone();
-            effects.retain(|e| !matches!(e, Effect::Blend { .. }));
-            // The steps lie between the two objects in the stacking order.
-            let mut options = self.blend_options;
-            options.steps_below = self.stacked_below(end.id, start.id);
-            effects.push(Effect::Blend {
-                end: Box::new(crate::blend_link::end_copy(&end)),
-                steps,
-                accel_objects,
-                accel_colors,
-                rotation,
-                path: None,
-                rotate_on_path: false,
-                end_id: Some(end.id),
-                options,
-            });
-            cmds.push(Command::SetEffects {
-                shape: start.id,
-                effects,
-            });
-        }
-        if let Err(e) = self.engine.run_batch("Blend", &cmds) {
-            self.status = e.to_string();
-        }
-        self.selection = vec![shapes[0].id];
-    }
-
-    /// Attach a path to the blend of the selected object (click on a curve).
-    /// The start and end objects go onto the path, one at each end (a
-    /// chain of blends shares it out), so the blend lies on its new route
-    /// at once; and when the objects and the curve all lie on a layer,
-    /// they are grouped, so the blend and its path move as one and the
-    /// group is what stays selected (#5039). One undo step.
-    pub fn set_blend_path(&mut self, curve: ShapeId) {
-        let Some(path_shape) = self.doc().shape_on_page(curve) else {
-            return;
-        };
-        let page_path = path_shape.page_path();
-        // The blends of the selection, also one picked by its end object
-        // or by its group; a new path starts from its two ends again
-        // (#2946). A chain (one blend's end the next one's start) goes
-        // along the path in its order.
-        let mut blends: Vec<(ShapeId, Option<ShapeId>)> = self
-            .selected_blends()
-            .into_iter()
-            .filter(|(id, _)| *id != curve)
-            .map(|(id, e)| match e {
-                Effect::Blend { end_id, .. } => (id, end_id),
-                _ => (id, None),
-            })
-            .collect();
-        if blends.is_empty() {
-            return;
-        }
-        if let Some(first) = blends
-            .iter()
-            .position(|(s, _)| !blends.iter().any(|(_, e)| *e == Some(*s)))
-        {
-            let mut ordered = vec![blends.remove(first)];
-            while let Some(i) = blends
-                .iter()
-                .position(|(s, _)| ordered.last().and_then(|(_, e)| *e) == Some(*s))
-            {
-                ordered.push(blends.remove(i));
-            }
-            ordered.append(&mut blends);
-            blends = ordered;
-        }
-        let n = blends.len();
-        let mut cmds = Vec::new();
-        let mut placed: Vec<ShapeId> = Vec::new();
-        for (k, (id, end_id)) in blends.iter().enumerate() {
-            let Some(s) = self.doc().find_shape(*id).cloned() else {
-                continue;
-            };
-            // The path lives where the object's effects do: in the space
-            // of the group holding it, the page for an object on a layer.
-            let parent = self
-                .doc()
-                .parent_transform(*id)
-                .unwrap_or(Affine::IDENTITY);
-            let det = parent.determinant();
-            let path = if det.is_finite() && det.abs() > 1e-12 {
-                parent.inverse() * page_path.clone()
-            } else {
-                page_path.clone()
-            };
-            let range = [k as f64 / n as f64, (k + 1) as f64 / n as f64];
-            let mut effects = s.effects.clone();
-            for e in effects.iter_mut() {
-                if let Effect::Blend {
-                    path: p, options, ..
-                } = e
-                {
-                    *p = Some(path.clone());
-                    options.path_range = (n > 1).then_some(range);
-                }
-            }
-            cmds.push(Command::SetEffects {
-                shape: *id,
-                effects,
-            });
-            // Each object's centre onto the path, once (a chain's middle
-            // objects are the end of one blend and the start of the next).
-            for (obj, share) in [(Some(*id), range[0]), (*end_id, range[1])] {
-                let Some(obj) = obj.filter(|o| !placed.contains(o)) else {
-                    continue;
-                };
-                placed.push(obj);
-                let Some(on_page) = self.doc().shape_on_page(obj) else {
-                    continue;
-                };
-                let Some((at, _)) = tracedraw_core::live::point_along(&page_path, share) else {
-                    continue;
-                };
-                let d = at - on_page.bounds().center();
-                if d.hypot() > 1e-6 && d.hypot().is_finite() {
-                    cmds.push(Command::TransformShapes {
-                        shapes: vec![obj],
-                        transform: Affine::translate(d),
-                    });
-                }
-            }
-        }
-        // The blend and its path as one group, when all of it lies on one
-        // layer (objects inside groups or frames stay where they are).
-        let mut members: Vec<ShapeId> = placed.clone();
-        members.push(curve);
-        let layer_of = |id: ShapeId| self.doc().shape(id).ok().map(|(l, _)| l.id);
-        let one_layer = members
-            .iter()
-            .map(|id| layer_of(*id))
-            .collect::<Option<Vec<_>>>()
-            .is_some_and(|ls| ls.windows(2).all(|w| w[0] == w[1]));
-        let group = one_layer && n == 1 && placed.len() == 2 && !placed.contains(&curve);
-        if group {
-            cmds.push(Command::Group { shapes: members });
-        }
-        if let Err(e) = self.engine.run_batch("Blend Path", &cmds) {
-            self.status = e.to_string();
-            return;
-        }
-        self.refresh_blends();
-        if group {
-            if let Some(g) = blends
-                .first()
-                .and_then(|(id, _)| self.doc().ancestors(*id).first().copied())
-            {
-                self.selection = vec![g];
-            }
-        }
-    }
-
     pub fn create_symbol_from_selection(&mut self) {
         let shapes = self.selected_shapes();
         if shapes.is_empty() {
@@ -9005,35 +8458,6 @@ mod tests {
         assert_eq!(app.doc().find_shape(ordinary), Some(&before));
     }
 
-    #[test]
-    fn hiding_a_range_finishes_symmetry_editing_before_new_objects() {
-        let (mut app, layer) = app_with_first_page_range();
-        let kind = ShapeKind::Rect {
-            rect: Rect::new(5.0, 5.0, 25.0, 20.0),
-            radius: 0.0,
-            corners: None,
-        };
-        let shape = app.new_shape(kind.clone()).expect("range object");
-        app.select(vec![shape]);
-        app.create_symmetry();
-        assert!(app.symmetry_edit.is_some());
-        app.run(Command::SetLayerPageRange {
-            layer,
-            page_range: tracedraw_core::PageRanges::parse("2"),
-        });
-        assert!(app.symmetry_edit.is_none());
-        assert!(app.selection.is_empty());
-        let ordinary = app.new_shape(kind).expect("ordinary object");
-        assert_eq!(
-            app.doc().locate(ordinary).expect("page layer").0,
-            app.doc().pages[0].layers[0].id
-        );
-    }
-
-    /// Numbering that begins on page 3 leaves the two covers without a
-    /// number and shows 1 on page 3, both for a field on a master layer
-    /// and for numbers put on each page; the setting is saved with the
-    /// field (#2127).
     #[test]
     fn page_numbering_can_begin_after_the_covers() {
         let mut app = crate::ui::objects_docker::tests::without_desktop();
@@ -11622,279 +11046,6 @@ mod clip_frame_tests {
             app.doc().shape_on_page(plain).expect("plain").bounds(),
             Rect::new(400.0, 400.0, 410.0, 410.0)
         );
-    }
-}
-
-#[cfg(test)]
-mod symmetry_tests {
-    use crate::app::App;
-    use tracedraw_core::geometry::{Rect, Shape as _};
-    use tracedraw_core::live::Effect;
-    use tracedraw_core::{ShapeId, ShapeKind};
-
-    fn rect(app: &mut App, r: Rect) -> ShapeId {
-        app.new_shape(ShapeKind::Rect {
-            rect: r,
-            radius: 0.0,
-            corners: None,
-        })
-        .expect("a layer")
-    }
-
-    fn has_symmetry(app: &App, id: ShapeId) -> bool {
-        app.doc().find_shape(id).is_some_and(|s| {
-            s.effects
-                .iter()
-                .any(|e| matches!(e, Effect::Symmetry { .. }))
-        })
-    }
-
-    fn members(app: &App, g: ShapeId) -> Vec<ShapeId> {
-        match app.doc().find_shape(g).map(|s| &s.kind) {
-            Some(ShapeKind::Group { children }) => children.iter().map(|c| c.id).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Area Fill in a copy of a symmetry fills the same area on the
-    /// original, inside the symmetry, so every copy shows it filled, in
-    /// one undo step; in editing or not (#2998: only the area clicked was
-    /// filled).
-    #[test]
-    fn area_fill_in_a_symmetry_fills_every_copy() {
-        for editing in [true, false] {
-            let mut app = App::headless();
-            let a = rect(&mut app, Rect::new(10.0, 10.0, 30.0, 30.0));
-            app.run(tracedraw_core::Command::SetFill {
-                shapes: vec![a],
-                fill: tracedraw_core::Fill::None,
-            });
-            app.run(tracedraw_core::Command::SetStroke {
-                shapes: vec![a],
-                stroke: Some(tracedraw_core::Stroke::new(tracedraw_core::Color::BLACK, 0.2)),
-            });
-            app.select(vec![a]);
-            // The line at x = 30: the copy spans 30..50.
-            app.create_symmetry();
-            if !editing {
-                app.finish_symmetry_edit();
-            }
-            app.area_fill_mode = 1;
-            let depth = app.engine.history_labels().0.len();
-            app.area_fill_at(tracedraw_core::geometry::Point::new(40.0, 20.0));
-            assert_eq!(app.engine.history_labels().0.len(), depth + 1, "one step");
-            let sym = app
-                .doc()
-                .all_layers()
-                .flat_map(|l| &l.shapes)
-                .find(|s| s.effects.iter().any(|e| matches!(e, Effect::Symmetry { .. })))
-                .cloned()
-                .expect("the symmetry");
-            let ShapeKind::Group { children } = &sym.kind else {
-                panic!("a group: {:?}", sym.kind);
-            };
-            assert_eq!(children.len(), 2, "editing {editing}");
-            let filled = &children[1];
-            let b = filled.bounds();
-            assert!(
-                (b.x0 - 10.0).abs() < 0.5 && (b.x1 - 30.0).abs() < 0.5,
-                "on the original: {b:?}"
-            );
-            assert!(matches!(filled.fill, tracedraw_core::Fill::Solid(_)));
-            // Its mirror fills the copy clicked.
-            let ev = tracedraw_core::live::evaluate(&sym);
-            let copy = ev.above.iter().any(|m| {
-                let ShapeKind::Group { children } = &m.kind else {
-                    return false;
-                };
-                children.iter().any(|c| {
-                    let mb = (m.transform * c.transform * c.local_path()).bounding_box();
-                    matches!(c.fill, tracedraw_core::Fill::Solid(_))
-                        && (mb.x0 - 30.0).abs() < 0.5
-                        && (mb.x1 - 50.0).abs() < 0.5
-                })
-            });
-            assert!(copy, "editing {editing}");
-            let none_there = app
-                .doc()
-                .all_layers()
-                .flat_map(|l| &l.shapes)
-                .all(|s| s.bounds().x0 < 29.0);
-            assert!(none_there, "no area left on the copy");
-        }
-    }
-
-    /// Create New Symmetry with nothing selected: an empty symmetry about
-    /// the page's middle, in editing; what is drawn joins it and is
-    /// mirrored; finished empty it goes (#2995: an object had to be
-    /// selected first).
-    #[test]
-    fn a_new_symmetry_starts_empty_with_nothing_selected() {
-        let mut app = App::headless();
-        app.select(Vec::new());
-        let depth = app.engine.history_labels().0.len();
-        app.create_symmetry();
-        assert_eq!(app.engine.history_labels().0.len(), depth + 1, "one step");
-        let g = app.symmetry_edit.expect("editing the new symmetry");
-        assert!(has_symmetry(&app, g));
-        assert!(members(&app, g).is_empty());
-        let page = app.page_rect();
-        let (_, centre, angle, _) = app.edited_symmetry().expect("symmetry");
-        assert!((centre - page.center()).hypot() < 1e-9, "{centre:?}");
-        assert!((angle - 90.0).abs() < 1e-9);
-        // Drawn now: it joins the symmetry and its mirror is drawn.
-        let a = rect(&mut app, Rect::new(10.0, 10.0, 30.0, 30.0));
-        let g = app.symmetry_edit.expect("still editing");
-        assert_eq!(members(&app, g), vec![a]);
-        let sym = app.doc().find_shape(g).cloned().expect("group");
-        let ev = tracedraw_core::live::evaluate(&sym);
-        let mirrored = ev.above.iter().chain(ev.below.iter()).any(|m| {
-            let b = m.bounds();
-            (b.x1 - (2.0 * page.center().x - 10.0)).abs() < 0.01
-        });
-        assert!(mirrored, "{:?}", ev.above);
-        app.finish_symmetry_edit();
-        assert!(app.doc().find_shape(g).is_some());
-        // Started and finished with nothing drawn: nothing stays.
-        let groups = |app: &App| {
-            app.doc()
-                .all_layers()
-                .flat_map(|l| &l.shapes)
-                .filter(|s| matches!(s.kind, ShapeKind::Group { .. }))
-                .count()
-        };
-        let before = groups(&app);
-        app.select(Vec::new());
-        app.create_symmetry();
-        assert_eq!(groups(&app), before + 1);
-        app.finish_symmetry_edit();
-        assert_eq!(groups(&app), before);
-        assert!(app.selection.is_empty());
-    }
-
-    /// Several objects become one symmetry group in one step, each still
-    /// to be picked inside it; an object drawn, pasted or duplicated
-    /// while the symmetry is edited joins the group, folded into the step
-    /// that made it; a lone object with a symmetry becomes a group when
-    /// another joins it.
-    #[test]
-    fn a_symmetry_takes_several_objects_and_those_made_while_editing() {
-        let mut app = App::headless();
-        let a = rect(&mut app, Rect::new(10.0, 10.0, 30.0, 30.0));
-        let b = rect(&mut app, Rect::new(40.0, 10.0, 60.0, 30.0));
-        app.select(vec![a, b]);
-        let depth = app.engine.history_labels().0.len();
-        app.create_symmetry();
-        assert_eq!(app.engine.history_labels().0.len(), depth + 1, "one step");
-        let g = app.symmetry_edit.expect("editing the symmetry");
-        assert!(has_symmetry(&app, g));
-        assert_eq!(members(&app, g), vec![a, b]);
-        assert!(!has_symmetry(&app, a) && !has_symmetry(&app, b));
-        // Picked inside: nested, so the handles are round.
-        app.select(vec![a]);
-        assert!(app.selection_nested());
-        // Drawn while editing: in the group, one step with the drawing.
-        let depth = app.engine.history_labels().0.len();
-        let c = rect(&mut app, Rect::new(10.0, 40.0, 30.0, 60.0));
-        assert_eq!(app.engine.history_labels().0.len(), depth + 1);
-        let g2 = app.symmetry_edit.expect("still editing");
-        assert_eq!(members(&app, g2), vec![a, b, c]);
-        assert!(has_symmetry(&app, g2));
-        assert_eq!(app.selection, vec![c]);
-        assert_eq!(
-            app.doc()
-                .all_layers()
-                .flat_map(|l| &l.shapes)
-                .filter(|s| matches!(s.kind, ShapeKind::Group { .. }))
-                .count(),
-            1,
-            "one group on the page"
-        );
-        // Undo takes the drawing and its joining back together; the mode
-        // stays on the group as remade.
-        app.undo();
-        let g = app.symmetry_editing().expect("editing the symmetry");
-        assert_eq!(members(&app, g), vec![a, b]);
-        assert!(app.doc().find_shape(c).is_none());
-        // Duplicated while editing: the copy joins too.
-        app.select(vec![a]);
-        app.duplicate();
-        let g3 = app.symmetry_edit.expect("still editing");
-        assert_eq!(members(&app, g3).len(), 3);
-        app.finish_symmetry_edit();
-
-        // A lone object with a symmetry: another drawn while editing it
-        // makes the two a group holding the symmetry.
-        let mut app = App::headless();
-        let a = rect(&mut app, Rect::new(10.0, 10.0, 30.0, 30.0));
-        app.select(vec![a]);
-        app.create_symmetry();
-        assert_eq!(app.symmetry_edit, Some(a));
-        let b = rect(&mut app, Rect::new(10.0, 40.0, 30.0, 60.0));
-        let g = app.symmetry_edit.expect("editing");
-        assert_ne!(g, a);
-        assert_eq!(members(&app, g), vec![a, b]);
-        assert!(has_symmetry(&app, g) && !has_symmetry(&app, a));
-        // Not editing: a new object stays on its own.
-        app.finish_symmetry_edit();
-        let c = rect(&mut app, Rect::new(70.0, 10.0, 80.0, 20.0));
-        assert_eq!(members(&app, g), vec![a, b]);
-        assert!(app.doc().top_level_of(c) == Some(c));
-    }
-
-    /// #5250: Break Symmetry Link gives every copy's members ids of
-    /// their own. They kept the original's id, so all but one could not be
-    /// picked and vanished when the view moved; a drawing saved so gets
-    /// new ids for the repeats when it opens.
-    #[test]
-    fn breaking_a_symmetry_gives_every_copy_its_own_ids() {
-        fn ids_of(s: &tracedraw_core::Shape, out: &mut Vec<ShapeId>) {
-            out.push(s.id);
-            if let ShapeKind::Group { children } = &s.kind {
-                for c in children {
-                    ids_of(c, out);
-                }
-            }
-        }
-        let all_ids = |doc: &tracedraw_core::Document| {
-            let mut ids = Vec::new();
-            for l in doc.all_layers() {
-                for s in &l.shapes {
-                    ids_of(s, &mut ids);
-                }
-            }
-            ids
-        };
-        let mut app = App::headless();
-        app.select(Vec::new());
-        app.create_symmetry();
-        let g = app.symmetry_edit.expect("editing");
-        let (_, c, a, _) = app.edited_symmetry().expect("symmetry");
-        app.set_symmetry_of(g, c, a, 11);
-        app.new_shape(ShapeKind::Ellipse {
-            rect: Rect::new(c.x - 10.0, 10.0, c.x + 10.0, 30.0),
-            arc: None,
-        })
-        .expect("ellipse");
-        app.finish_symmetry_edit();
-        app.break_symmetry_link();
-        let mut ids = all_ids(app.doc());
-        assert!(ids.len() > 22, "{ids:?}");
-        let n = ids.len();
-        ids.sort();
-        ids.dedup();
-        assert_eq!(ids.len(), n, "an id repeated");
-        // A drawing with a repeated id, as such a break saved it.
-        let mut doc = app.doc().clone();
-        let first = doc.pages[0].layers.iter().flat_map(|l| &l.shapes).next().unwrap().id;
-        let l = doc.pages[0].layers.iter_mut().find(|l| l.shapes.len() > 1).unwrap();
-        l.shapes[1].id = first;
-        let e = tracedraw_core::Engine::new(doc);
-        let mut ids = all_ids(e.document());
-        let n = ids.len();
-        ids.sort();
-        ids.dedup();
-        assert_eq!(ids.len(), n, "repeats given new ids on opening");
     }
 }
 

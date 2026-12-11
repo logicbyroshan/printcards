@@ -146,7 +146,7 @@ impl App {
     /// distance.
     pub fn pattern_handle_at(&self, p: Point) -> Option<PatternHandle> {
         let (_, pat, object) = self.selected_pattern()?;
-        let tol = self.line_pick_tol();
+        let tol = self.settings.nodes.pick_px() / f64::from(self.view.zoom.max(1e-6));
         pattern_handles(&pat, object)
             .into_iter()
             .filter(|(_, hp)| (*hp - p).hypot() <= tol)

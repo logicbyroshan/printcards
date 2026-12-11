@@ -326,16 +326,6 @@ impl App {
         self.dialog = crate::ui::dialogs::Dialog::AiRemove(RemoveState::default());
     }
 
-    /// Photo editor > Edit > Edit Selection with AI... (#4171).
-    pub fn open_ai_edit_area(&mut self) {
-        let selected = self.pixel_edit.as_ref().and_then(|pe| pe.pi.sel.as_ref()).and_then(edit_area_box);
-        if selected.is_none() {
-            self.status = tr("aiphoto.edit_need_selection");
-            return;
-        }
-        self.dialog = crate::ui::dialogs::Dialog::AiEditArea(EditAreaState::default());
-    }
-
     /// Start a request on the selected bitmap; the problem in the status
     /// bar when it cannot go.
     fn ai_photo_start(&mut self) -> Option<(ShapeId, Vec<u8>, crate::ai_image::ImagePrefs)> {
@@ -491,121 +481,6 @@ impl App {
         self.status = tr("aiphoto.removing");
         self.ai_image_send(http, Job::RemoveObject { shape });
         self.poll_ai_image();
-    }
-
-    /// Photo editor > Edit > Edit Selection with AI... (#4171): only the
-    /// part of the layer in use around the selection goes to the AI
-    /// service, with the selection as the area to change; the answer
-    /// changes only the selected pixels, as one step of the photo
-    /// editor's undo.
-    pub fn ai_edit_area(&mut self, words: &str) {
-        if self.ai_image.busy() {
-            return;
-        }
-        if let Some(p) = self.ai_image_problem() {
-            self.status = p.clone();
-            self.ai_image.status = ImageStatus::Failed(p);
-            return;
-        }
-        if words.trim().is_empty() {
-            self.status = tr("aiphoto.edit_need_words");
-            return;
-        }
-        let Some(pe) = self.pixel_edit.as_ref() else {
-            self.status = tr("aiphoto.edit_need_selection");
-            return;
-        };
-        let Some(sel) = pe.pi.sel.clone() else {
-            self.status = tr("aiphoto.edit_need_selection");
-            return;
-        };
-        let Some(area) = edit_area_box(&sel) else {
-            self.status = tr("aiphoto.edit_need_selection");
-            return;
-        };
-        let (shape, img) = (pe.shape, pe.pi.img.clone());
-        if sel.dimensions() != img.dimensions() {
-            self.status = tr("aiphoto.edit_need_selection");
-            return;
-        }
-        let Some(prefs) = self.ai_image_prefs() else {
-            return;
-        };
-        let [x0, y0, x1, y1] = area;
-        let part = image::imageops::crop_imm(&img, x0, y0, x1 - x0, y1 - y0).to_image();
-        let part_mask = image::imageops::crop_imm(&sel, x0, y0, x1 - x0, y1 - y0).to_image();
-        let http = match prefs.provider {
-            ImageProvider::OpenAi => {
-                let (Some(png), Some(mask_png)) = (
-                    crate::bitmap_fx::encode(&part),
-                    crate::bitmap_fx::encode(&openai_mask(&part_mask)),
-                ) else {
-                    return;
-                };
-                build_masked_edit(&prefs, &self.ai.key, &edit_area_prompt(words, false), &png, &mask_png)
-            }
-            ImageProvider::Gemini | ImageProvider::OpenRouter => {
-                let Some(png) = crate::bitmap_fx::encode(&mark_red(&part, &part_mask)) else {
-                    return;
-                };
-                build_edit(&prefs, &self.ai.key, &edit_area_prompt(words, true), &png, false)
-            }
-        };
-        self.ai_image_begin(1);
-        self.status = tr("aiphoto.editing");
-        self.ai_image_send(
-            http,
-            Job::EditArea {
-                shape,
-                area,
-                size: img.dimensions(),
-                sel: Box::new(sel),
-            },
-        );
-        self.poll_ai_image();
-    }
-
-    /// An area edit came: laid into the selected pixels of the layer in
-    /// use, when the photo editor still has the same picture open.
-    pub(crate) fn ai_receive_area(
-        &mut self,
-        shape: ShapeId,
-        area: [u32; 4],
-        size: (u32, u32),
-        sel: &GrayImage,
-        img: GenImage,
-    ) {
-        let Some(pic) = crate::bitmap_fx::decode(&img.png) else {
-            self.ai_image.errors.push(tr("aiimg.unreadable_image"));
-            return;
-        };
-        let [x0, y0, x1, y1] = area;
-        let pic = if pic.dimensions() == (x1 - x0, y1 - y0) {
-            pic
-        } else {
-            image::imageops::resize(&pic, x1 - x0, y1 - y0, image::imageops::FilterType::Lanczos3)
-        };
-        let same = self
-            .pixel_edit
-            .as_ref()
-            .is_some_and(|pe| pe.shape == shape && pe.pi.img.dimensions() == size);
-        if !same {
-            self.ai_image.errors.push(tr("aiphoto.edit_changed"));
-            return;
-        }
-        let Some(pe) = self.pixel_edit.as_mut() else {
-            return;
-        };
-        let done = pe.apply(false, |pi| {
-            blend_area(&mut pi.img, area, &pic, sel).then_some([x0, y0, x1, y1])
-        });
-        if done {
-            pe.refresh_preview();
-            self.ai_image.made += 1;
-            self.status = tr("aiphoto.edited");
-        } else {
-            self.ai_image.errors.push(tr("aiphoto.edit_changed"));
-        }
     }
 
     /// Image > Remove Object with AI...: on the selected bitmap.
@@ -877,35 +752,6 @@ pub fn remove_dialog(app: &mut App, ctx: &egui::Context, st: &mut RemoveState, c
             app.status = tr("aiphoto.remove_need_words");
         } else {
             app.ai_remove_object_selected(st);
-        }
-    }
-}
-
-/// Edit Selection with AI: what to change in the selection (#4171).
-pub fn edit_area_dialog(app: &mut App, ctx: &egui::Context, st: &mut EditAreaState, close: &mut bool) {
-    use crate::ui::tips::RichTip as _;
-    let mut ok = false;
-    crate::ui::dialogs::window(ctx, tr("aiphoto.edit_title")).show(ctx, |ui| {
-        ui.set_min_width(360.0);
-        ui.label(egui::RichText::new(tr("aiphoto.edit_hint")).color(crate::theme::Tokens::text_dim()));
-        ui.add_space(6.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut st.words)
-                .hint_text(tr("aiphoto.edit_words_hint"))
-                .desired_width(f32::INFINITY),
-        )
-        .rich_tip(crate::ui::tips::pair("aiphoto.edit_title", "aiphoto.edit_hint"));
-        ui.add_space(4.0);
-        sent_note(ui);
-        ui.add_space(6.0);
-        ok = crate::ui::dialogs::ok_cancel(ui, close);
-    });
-    if ok {
-        if st.words.trim().is_empty() {
-            *close = false;
-            app.status = tr("aiphoto.edit_need_words");
-        } else {
-            app.ai_edit_area(&st.words);
         }
     }
 }
@@ -1261,74 +1107,5 @@ mod tests {
             .count();
         assert_eq!(groups, 1);
         assert!(sketch_prompt("").contains(SKETCH_DEFAULT));
-    }
-
-    /// #4171: an area edit sends only the selection with a margin, and
-    /// only the selected pixels change, in one undo step of the editor.
-    #[test]
-    fn an_area_edit_changes_only_the_selected_pixels() {
-        for preset in ["aipreset.gemini", "aipreset.openai"] {
-            let mut app = ready_app(preset);
-            let id = app
-                .new_shape(ShapeKind::Bitmap {
-                    rect: Rect::new(0.0, 0.0, 100.0, 100.0),
-                    width_px: 100,
-                    height_px: 100,
-                    png: png(100, 100, |_, _| [255, 255, 255, 255]).into(),
-                    fx: None,
-                })
-                .expect("bitmap");
-            // No photo editor open: asks for a selection, sends nothing.
-            app.ai_image.fake = Some(|_| panic!("nothing may be sent"));
-            app.ai_edit_area("make it green");
-            assert!(app.ai_image.sent.is_empty());
-            assert!(app.edit_bitmap_inside(id));
-            let sel = crate::pixel_edit::rect_mask(100, 100, (40.0, 40.0), (60.0, 60.0)).expect("mask");
-            let area = edit_area_box(&sel).expect("area");
-            assert_eq!(area, [8, 8, 92, 92], "the selection and a margin");
-            app.pixel_edit.as_mut().expect("editor").pi.sel = Some(sel);
-            // No words: nothing sent.
-            app.ai_edit_area("  ");
-            assert!(app.ai_image.sent.is_empty());
-            if preset == "aipreset.gemini" {
-                app.ai_image.fake = Some(|_| gemini_reply(&png(84, 84, |_, _| [10, 120, 10, 255])));
-            } else {
-                app.ai_image.fake = Some(|_| {
-                    Ok(HttpResponse {
-                        retry_after: None,
-                        status: 200,
-                        // A reply of another size is fitted to the area.
-                        body: json!({"data": [{"b64_json": base64::engine::general_purpose::STANDARD
-                            .encode(png(168, 168, |_, _| [10, 120, 10, 255]))}]})
-                        .to_string(),
-                    })
-                });
-            }
-            app.ai_edit_area("make it green");
-            assert_eq!(app.ai_image.status, ImageStatus::Done(1), "{preset}");
-            let t = sent_text(&app);
-            assert!(t.contains("make it green"), "{t}");
-            if preset == "aipreset.openai" {
-                let r = app.ai_image.sent.last().expect("sent");
-                assert!(r.url.ends_with("/images/edits"));
-                assert!(String::from_utf8_lossy(&r.bytes).contains("name=\"mask\""));
-            }
-            let pe = app.pixel_edit.as_mut().expect("editor");
-            assert_eq!(pe.pi.img.get_pixel(50, 50).0, [10, 120, 10, 255]);
-            assert_eq!(pe.pi.img.get_pixel(20, 20).0, [255, 255, 255, 255], "outside the selection");
-            assert_eq!(pe.pi.img.get_pixel(95, 95).0, [255, 255, 255, 255]);
-            pe.undo();
-            assert_eq!(pe.pi.img.get_pixel(50, 50).0, [255, 255, 255, 255]);
-            // The editor closed while the service worked: nothing applied.
-            app.cancel_pixel_edit();
-            app.ai_receive_area(
-                id,
-                area,
-                (100, 100),
-                &crate::pixel_edit::rect_mask(100, 100, (40.0, 40.0), (60.0, 60.0)).expect("mask"),
-                GenImage { png: png(84, 84, |_, _| [0, 0, 0, 255]), width: 84, height: 84 },
-            );
-            assert!(app.ai_image.errors.iter().any(|e| *e == tr("aiphoto.edit_changed")));
-        }
     }
 }

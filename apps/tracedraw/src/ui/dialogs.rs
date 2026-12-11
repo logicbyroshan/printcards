@@ -1755,11 +1755,6 @@ pub enum Dialog {
     /// Tools > Sizes and Areas: the selected objects' and the pages'
     /// sizes and areas (`ui::sizes`, #2098).
     SizesAreas(crate::ui::sizes::SizesTab),
-    /// The image editing mode's Finish puts the layers together for good:
-    /// go on? (Options > Global > Warnings, #4112.)
-    ConfirmPixelFlatten {
-        dont_ask: bool,
-    },
     /// Take an item off the Shelf? (Options > Global > Warnings.)
     ConfirmShelfRemove {
         uid: u64,
@@ -1795,8 +1790,6 @@ pub enum Dialog {
     AiSketch(crate::ai_photo::SketchState),
     /// Image > Remove Object with AI.
     AiRemove(crate::ai_photo::RemoveState),
-    /// Photo editor > Edit Selection with AI (`ai_photo.rs`, #4171).
-    AiEditArea(crate::ai_photo::EditAreaState),
     Barcode(BarcodeState),
     /// Object > Insert > Formula (#2183).
     Formula(crate::ui::formula_dialog::FormulaState),
@@ -1816,15 +1809,11 @@ pub enum Dialog {
     Serials(Box<crate::ui::serials::Serials>),
     /// Object > Insert > Chart from Data.
     Chart(crate::ui::chart_dialog::ChartState),
-    /// Effects > Bend with Pins.
-    Pins(crate::ui::pins_dialog::PinsState),
     ConvertToBitmap(crate::bitmap_modes::ConvertOptions),
     StraightenImage(crate::ui::straighten_dialog::StraightenState),
     Resample(crate::resample::ResampleState),
     InflateBitmap(InflateState),
     Trace(TraceState),
-    /// A bitmap effect's settings (Effects menu, FX section).
-    Effect(crate::ui::effect_dialog::EffectState),
     TextTabs,
     TextColumns,
     TextBullets,
@@ -1856,8 +1845,6 @@ pub enum Dialog {
     /// drawing uses?
     ConfirmResetPalette,
     NewDocument(crate::new_document::NewDocState),
-    /// The image editing mode's New Bitmap, Export Image and Batch boxes.
-    PixelFiles(Box<crate::ui::pixel_lotc::FilesDialog>),
     About,
     /// File > GitHub.
     GithubOpen(crate::github::GithubForm),
@@ -2492,23 +2479,9 @@ pub fn show(app: &mut App, ctx: &Context) {
     if app.recolor_preview && !matches!(app.dialog, Dialog::Recolor(_)) {
         app.end_recolor_preview();
     }
-    // And for Bend with Pins' (#5184).
-    if app.pins_preview && !matches!(app.dialog, Dialog::Pins(_)) {
-        app.end_pins_preview();
-    }
     // The Trace dialog's live preview goes with the dialog.
     if !matches!(app.dialog, Dialog::Trace(_)) && app.trace_live.is_active() {
         app.trace_live.clear();
-    }
-    // And for a bitmap effect's dialog: the effect leaves the drawing,
-    // unless the Effects docker holds its settings now (#4253).
-    crate::ui::fx_panel::watch(app);
-    crate::ui::fx_panel::window(app, ctx);
-    if (app.fx_preview.shown.is_some() || app.fx_preview.busy())
-        && !matches!(app.dialog, Dialog::Effect(_))
-        && app.fx_panel.is_none()
-    {
-        app.end_bitmap_effect_preview();
     }
     // A trace running shows its window, whatever closed it.
     if app.trace_job.is_some() && matches!(app.dialog, Dialog::None) {
@@ -3868,36 +3841,6 @@ pub fn show(app: &mut App, ctx: &Context) {
                 close = true;
             }
         }
-        Dialog::ConfirmPixelFlatten { dont_ask } => {
-            let (flatten, keep, back) = (
-                tr("pixel.flatten_ask.flatten"),
-                tr("pixel.flatten_ask.keep"),
-                tr("pixel.flatten_ask.back"),
-            );
-            if let Some(i) = crate::ui::chrome::message_box_check(
-                ctx,
-                crate::ui::chrome::MessageIcon::Question,
-                &tr("pixel.flatten_ask.text"),
-                &[&flatten, &keep, &back],
-                &tr("shelf.dont_ask"),
-                dont_ask,
-            ) {
-                if *dont_ask && i < 2 {
-                    app.settings.warnings.pixel_flatten = false;
-                    app.settings.save();
-                }
-                match i {
-                    0 => app.finish_pixel_edit_now(),
-                    1 => {
-                        app.settings.pixel_keep_layers = true;
-                        app.settings.save();
-                        app.finish_pixel_edit_now();
-                    }
-                    _ => {}
-                }
-                close = true;
-            }
-        }
         Dialog::ConfirmShelfRemove {
             uid,
             name,
@@ -4160,7 +4103,6 @@ pub fn show(app: &mut App, ctx: &Context) {
         Dialog::Collage(st) => crate::ui::collage::dialog(app, ctx, st, &mut close),
         Dialog::Serials(st) => crate::ui::serials::dialog(app, ctx, st, &mut close),
         Dialog::Chart(st) => crate::ui::chart_dialog::dialog(app, ctx, st, &mut close),
-        Dialog::Pins(st) => crate::ui::pins_dialog::dialog(app, ctx, st, &mut close),
         Dialog::CopyProperties(c) => {
             window(ctx, tr("dialog.copy_properties")).show(ctx, |ui| {
                 ui.checkbox(&mut c.outline_pen, tr("dialog.copy_outline_pen"));
@@ -4452,7 +4394,6 @@ pub fn show(app: &mut App, ctx: &Context) {
         }
         Dialog::Trace(st) => crate::ui::trace_dialog::trace_dialog(app, ctx, st, &mut close),
         Dialog::NewFromTemplate(st) => crate::ui::template_dialog::dialog(app, ctx, st, &mut close),
-        Dialog::Effect(st) => crate::ui::effect_dialog::effect_dialog(app, ctx, st, &mut close),
         Dialog::TextTabs | Dialog::TextColumns | Dialog::TextBullets | Dialog::TextDropCap => {
             paragraph_dialog(app, ctx, &dialog, &mut close)
         }
@@ -4537,7 +4478,6 @@ pub fn show(app: &mut App, ctx: &Context) {
         Dialog::AiTurn(st) => crate::ai_photo::turn_dialog(app, ctx, st, &mut close),
         Dialog::AiSketch(st) => crate::ai_photo::sketch_dialog(app, ctx, st, &mut close),
         Dialog::AiRemove(st) => crate::ai_photo::remove_dialog(app, ctx, st, &mut close),
-        Dialog::AiEditArea(st) => crate::ai_photo::edit_area_dialog(app, ctx, st, &mut close),
         Dialog::BorderGrommet(st) => border_grommet_dialog(app, ctx, st, &mut close),
         Dialog::ConvertColors(st) => crate::ui::convert_colors::dialog(app, ctx, st, &mut close),
         Dialog::Recolor(st) => crate::ui::recolor::dialog(app, ctx, st, &mut close),
@@ -4570,7 +4510,6 @@ pub fn show(app: &mut App, ctx: &Context) {
         Dialog::NewDocument(st) => {
             crate::new_document::new_document_dialog(app, ctx, st, &mut close)
         }
-        Dialog::PixelFiles(st) => crate::ui::pixel_lotc::dialog(app, ctx, st, &mut close),
         Dialog::PageNumberSettings => {
             window(ctx, tr("dialog.page_number_settings")).show(ctx, |ui| {
                 let pn = &mut app.page_numbers;
@@ -4721,7 +4660,6 @@ pub fn show(app: &mut App, ctx: &Context) {
         app.end_edit_fill_preview();
         app.end_outline_pen_preview();
         app.end_recolor_preview();
-        app.end_pins_preview();
     }
     // A closing dialog may have opened the next one (the next unsaved
     // drawing's question); keep that.
@@ -11446,7 +11384,6 @@ pub(crate) mod tests {
             Dialog::Serials(Default::default()),
             Dialog::NumberTexts(Default::default()),
             Dialog::Chart(Default::default()),
-            Dialog::Pins(Default::default()),
             Dialog::ConvertToBitmap(crate::bitmap_modes::ConvertOptions {
                 dpi: 150.0,
                 mode: crate::bitmap_modes::ConvertMode::BlackWhite,
@@ -11474,11 +11411,6 @@ pub(crate) mod tests {
                 crate::trace::Preset::Logo,
                 &Default::default(),
             )),
-            Dialog::Effect(crate::ui::effect_dialog::EffectState::new("emboss")),
-            Dialog::Effect(crate::ui::effect_dialog::EffectState::new("tone_curve")),
-            Dialog::Effect(crate::ui::effect_dialog::EffectState::new(
-                "image_adjustments",
-            )),
             Dialog::TextTabs,
             Dialog::TextColumns,
             Dialog::TextBullets,
@@ -11496,7 +11428,6 @@ pub(crate) mod tests {
             Dialog::AiTurn(Default::default()),
             Dialog::AiSketch(Default::default()),
             Dialog::AiRemove(Default::default()),
-            Dialog::AiEditArea(Default::default()),
             Dialog::BorderGrommet(crate::border_grommet::BorderGrommetState::default()),
             Dialog::ColorManagement(Default::default()),
             Dialog::FontManager(FontManagerState::default()),

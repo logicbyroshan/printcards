@@ -271,7 +271,7 @@ pub fn straighten_dialog(app: &mut App, ctx: &Context, st: &mut StraightenState,
                         ui,
                         &crate::ui::tips::keyed("dialog.rotate_ccw"),
                         false,
-                        |p, r, c| crate::ui::lab_dialog::draw_rotate(p, r, c, true),
+                        |p, r, c| draw_rotate(p, r, c, true),
                     ) {
                         st.s.turns = (st.s.turns + 3) % 4;
                         st.centre = None;
@@ -280,7 +280,7 @@ pub fn straighten_dialog(app: &mut App, ctx: &Context, st: &mut StraightenState,
                         ui,
                         &crate::ui::tips::keyed("dialog.rotate_cw"),
                         false,
-                        |p, r, c| crate::ui::lab_dialog::draw_rotate(p, r, c, false),
+                        |p, r, c| draw_rotate(p, r, c, false),
                     ) {
                         st.s.turns = (st.s.turns + 1) % 4;
                         st.centre = None;
@@ -378,4 +378,29 @@ pub fn straighten_dialog(app: &mut App, ctx: &Context, st: &mut StraightenState,
             app.straighten_image(&s);
         }
     });
+}
+
+fn draw_rotate(p: &egui::Painter, r: Rect, c: Color32, left: bool) {
+    let k = r.width() / 16.0;
+    let centre = r.min + Vec2::new(8.0, 8.5) * k;
+    let rad = 5.2 * k;
+    let pts: Vec<Pos2> = (0..=24)
+        .map(|i| {
+            let t = (30.0 + 270.0 * i as f32 / 24.0).to_radians();
+            let x = if left { -t.cos() } else { t.cos() };
+            centre + Vec2::new(x, -t.sin()) * rad
+        })
+        .collect();
+    let end = pts[0];
+    p.add(egui::epaint::PathShape::line(pts, Stroke::new(1.4 * k, c)));
+    let s = if left { -1.0 } else { 1.0 };
+    p.add(egui::epaint::PathShape::convex_polygon(
+        vec![
+            end + Vec2::new(s * 2.6, -1.0) * k,
+            end + Vec2::new(-s * 0.6, -3.4) * k,
+            end + Vec2::new(-s * 1.4, 1.6) * k,
+        ],
+        c,
+        Stroke::NONE,
+    ));
 }

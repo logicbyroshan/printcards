@@ -290,8 +290,6 @@ fn exact(key: &str) -> Option<Src> {
         "comments.pin" => Src::B(B::Pin),
         "comments.rect" => Src::B(B::Border),
         "comments.arrow" => Src::B(B::Arrow),
-        "docker.iso_left" | "docker.iso_left_up" | "docker.iso_right" | "docker.iso_right_up"
-        | "docker.iso_top" | "docker.iso_top_turned" => Src::Tool(Tool::Extrude),
         "writing.auto_replace" => Src::B(B::Swap),
         "writing.skip_all" | "writing.skip_once" | "writing.skip_rule" => Src::B(B::FindNext),
         "toolbar.zoom_to_fit" => Src::Pic(Pic::ZoomAll),
@@ -306,7 +304,6 @@ fn exact(key: &str) -> Option<Src> {
         "flow.zoom_in" => Src::Pic(Pic::ZoomIn),
         "flow.zoom_out" => Src::Pic(Pic::ZoomOut),
         "flow.zoom_fit" => Src::Pic(Pic::ZoomAll),
-        "pins.fit" => Src::Pic(Pic::ZoomAll),
         // The picture property bar.
         "toolbar.edit_bitmap" => Src::Pic(Pic::EditBitmap),
         "toolbar.replace_bitmap" => Src::B(B::Picture),
@@ -338,17 +335,8 @@ fn exact(key: &str) -> Option<Src> {
         "toolbar.triangles" => Src::Tool(Tool::Polygon),
         "toolbar.copy_fill" | "docker.data_copy_to_selection" => Src::Glyph(Glyph::CopyProperties),
         // Effects and tools.
-        "toolbar.clear_shadow" | "shadow.break_apart" | "context.edit_shadow" => Src::Tool(Tool::DropShadow),
-        "toolbar.clear_inner_shadow" => Src::Tool(Tool::InnerShadow),
-        "toolbar.clear_block_shadow" => Src::Tool(Tool::BlockShadow),
-        "toolbar.clear_mesh" | "envelope.add_mesh" => Src::Tool(Tool::MeshFill),
+        "toolbar.clear_mesh" => Src::Tool(Tool::MeshFill),
         "toolbar.clear_transparency" | "transparency.edit" => Src::Tool(Tool::Transparency),
-        "contour.clear" | "contour.copy_from" => Src::Tool(Tool::Contour),
-        "extrude.clear" | "extrude.space_menu" => Src::Tool(Tool::Extrude),
-        "distort.clear" => Src::Tool(Tool::Distort),
-        "distort.center" => Src::B(B::Target),
-        "distort.convert" => Src::Pic(Pic::ToCurves),
-        "docker.clear_blend" | "docker.blend_straighten" => Src::Tool(Tool::Blend),
         "vo.clear" | "vo.delete_node" => Src::Tool(Tool::VariableOutline),
         "crop.apply" | "crop.clear" | "pixel.sel.crop" => Src::Tool(Tool::Crop),
         "knife.split" => Src::B(B::Split),
@@ -436,7 +424,7 @@ fn exact(key: &str) -> Option<Src> {
         }
         "docker.vector_mosaic_select" => Src::Glyph(Glyph::Mosaic),
         "docker.shape3d_release" | "docker.shape3d_fit" | "docker.shape3d_halftone_create" => {
-            Src::Tool(Tool::Extrude)
+            Src::B(B::Wand)
         }
         "docker.iso_reset" => Src::B(B::Reset),
         "docker.font_axes_reset" => Src::Glyph(Glyph::FontManager),
@@ -628,7 +616,7 @@ fn exact(key: &str) -> Option<Src> {
         "options.reset_origin" => Src::B(B::Target),
         "options.dynamic_add_angle" => Src::B(B::Plus),
         "options.page_look_reset" => Src::B(B::Reset),
-        "options.page_look_soft" => Src::Tool(Tool::DropShadow),
+        "options.page_look_soft" => Src::B(B::Feather),
         "options.open_folder" | "menu.window.palette_import_library" => Src::B(B::Folder),
         "quick_export.browse" => Src::B(B::FolderOutline),
         "quick_export.open_folder" => Src::Action(Action::Open),

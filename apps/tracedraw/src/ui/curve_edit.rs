@@ -244,7 +244,7 @@ pub fn freehand_editor(
                 }
             }
             if let Ok(arr) = <[f32; 256]>::try_from(lut.as_slice()) {
-                curve.points = crate::fx::adjust::freehand_points(&arr);
+                curve.points = freehand_points(&arr);
                 curve.smooth = false;
                 changed = true;
             }
@@ -283,7 +283,7 @@ pub fn gamma_editor(
             changed = true;
         }
     }
-    let curve = crate::fx::adjust::gamma_curve(*gamma);
+    let curve = gamma_curve(*gamma);
     paint_curve(&painter, rect, &curve, Stroke::new(1.6, color));
     let h = to_screen(rect, 128.0, curve.eval(128.0));
     let r = Rect::from_center_size(h, Vec2::splat(7.0));
@@ -291,4 +291,26 @@ pub fn gamma_editor(
     painter.rect_stroke(r, 0.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
     paint_readout(&painter, rect, resp.hover_pos(), &curve);
     changed
+}
+
+fn gamma_curve(gamma: f64) -> ToneCurve {
+    let g = gamma.clamp(0.1, 10.0) as f32;
+    ToneCurve {
+        points: (0..=32)
+            .map(|i| {
+                let x = i as f32 * 255.0 / 32.0;
+                (x, 255.0 * (x / 255.0).powf(1.0 / g))
+            })
+            .collect(),
+        smooth: true,
+    }
+}
+
+fn freehand_points(lut: &[f32; 256]) -> Vec<(f32, f32)> {
+    let mut pts: Vec<(f32, f32)> = (0..256)
+        .step_by(4)
+        .map(|x| (x as f32, lut[x].clamp(0.0, 255.0)))
+        .collect();
+    pts.push((255.0, lut[255].clamp(0.0, 255.0)));
+    pts
 }

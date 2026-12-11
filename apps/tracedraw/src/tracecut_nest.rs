@@ -1352,13 +1352,22 @@ mod tests {
             let mut app = App::headless();
             let a = rect(&mut app, 500.0, 500.0, 30.0, 30.0);
             let b = rect(&mut app, 600.0, 500.0, 30.0, 30.0);
-            app.select(vec![a]);
-            app.apply_envelope_frame(|r| {
-                Frame::around(r).transformed(
-                    Affine::translate((r.x0, r.y0))
-                        * Affine::scale(2.0)
-                        * Affine::translate((-r.x0, -r.y0)),
-                )
+            let r = app.doc().find_shape(a).expect("a").bounds();
+            let frame = Frame::around(r).transformed(
+                Affine::translate((r.x0, r.y0))
+                    * Affine::scale(2.0)
+                    * Affine::translate((-r.x0, -r.y0)),
+            );
+            app.run(tracedraw_core::Command::SetEffects {
+                shape: a,
+                effects: vec![tracedraw_core::live::Effect::Envelope {
+                    nodes: frame.nodes,
+                    keep_lines: false,
+                    handles: frame.handles,
+                    corners: frame.corners.to_vec(),
+                    mapping: tracedraw_core::envelope::Mapping::Original,
+                    reference: None,
+                }],
             });
             let drawn = |app: &App, id| app.doc().shape_on_page(id).expect("shape").visual_bounds();
             assert!((drawn(&app, a).width() - 60.0).abs() < 0.01);

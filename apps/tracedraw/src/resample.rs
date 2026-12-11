@@ -58,7 +58,7 @@ pub fn resample(img: &RgbaImage, w: u32, h: u32, method: Method) -> RgbaImage {
             // The blur an enlargement adds grows with it.
             let sigma = (0.6 * grow).clamp(0.6, 4.0);
             let amount = (0.35 + 0.25 * grow.ln()).clamp(0.35, 1.2);
-            crate::fx::noise::unsharp(&out, sigma, amount, 2.0, true)
+            crate::bitmap_fx::unsharp(&out, sigma, amount, 2.0, true)
         }
     }
 }

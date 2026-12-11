@@ -142,16 +142,6 @@ pub enum Pic {
     ScaleMirror,
     SizeBox,
     SkewBox,
-    // Envelopes (drawn in `ui::envelope_ui`): the four modes, Add New,
-    // Clear, Copy and Keep Lines.
-    EnvelopeStraight,
-    EnvelopeSingleArc,
-    EnvelopeDoubleArc,
-    EnvelopeUnconstrained,
-    EnvelopeAddNew,
-    EnvelopeClear,
-    EnvelopeCopy,
-    KeepLines,
     // Menu rows (drawn by `menu_pics`).
     Tabs,
     Columns,
@@ -245,14 +235,6 @@ pub fn draw_pic(painter: &Painter, r: Rect, pic: Pic, color: Color32) {
         );
     };
     match pic {
-        Pic::EnvelopeStraight
-        | Pic::EnvelopeSingleArc
-        | Pic::EnvelopeDoubleArc
-        | Pic::EnvelopeUnconstrained
-        | Pic::EnvelopeAddNew
-        | Pic::EnvelopeClear
-        | Pic::EnvelopeCopy
-        | Pic::KeepLines => crate::ui::envelope_ui::draw_envelope_pic(painter, r, pic, color),
         Pic::Tabs
         | Pic::Columns
         | Pic::TextStatistics
@@ -2209,8 +2191,6 @@ impl App {
     }
 }
 
-/// The Drop Shadow bar's feather direction, edges and merge mode.
-pub const MORE_SHADOW_FEATHER: &str = "shadow_feather";
 /// The Dimension tools' prefix and suffix fields.
 pub const MORE_DIM_TEXT: &str = "dimension_text";
 /// The Dimension tools' drawing scale list.
@@ -4645,7 +4625,6 @@ mod tests {
                 .expect("the property bar's length")
         };
         for (tool, salt, group) in [
-            (Tool::DropShadow, "shadow", MORE_SHADOW_FEATHER),
             (Tool::Shape, "shape_tool", MORE_NODE_BULGE),
             (Tool::ActionLines, "action_lines", MORE_ACTION_VARIATION),
             (Tool::ParallelDimension, "dimension", MORE_DIM_TEXT),

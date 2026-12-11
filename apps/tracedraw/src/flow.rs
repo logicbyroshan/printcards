@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use tracedraw_core::recolor::Recolor;
-use tracedraw_core::{BitmapEffect, Color};
+use tracedraw_core::Color;
 
 pub type NodeId = u32;
 
@@ -78,8 +78,6 @@ pub enum Step {
         #[serde(default)]
         invert: bool,
     },
-    /// One bitmap effect (vectors are drawn into a picture first).
-    Effect { effect: BitmapEffect },
     /// Up to four results shown side by side.
     Compare,
     Export {
@@ -110,9 +108,6 @@ impl Step {
                 recolor: Recolor::default(),
                 invert: false,
             },
-            Step::Effect {
-                effect: crate::fx::new_effect("gaussian_blur"),
-            },
             Step::Compare,
             Step::Export {
                 target: Target::Page,
@@ -126,7 +121,6 @@ impl Step {
             Step::Input { .. } => "flow.step_input".into(),
             Step::Vectorize { .. } => "flow.step_vectorize".into(),
             Step::Recolor { .. } => "flow.step_recolor".into(),
-            Step::Effect { .. } => "flow.step_effect".into(),
             Step::Compare => "flow.step_compare".into(),
             Step::Export { .. } => "flow.step_export".into(),
             Step::Extension { kind, .. } => extension(kind)
@@ -488,10 +482,6 @@ fn run_step(
             Err(e) => Err(e),
         },
         Step::Recolor { recolor, invert } => first().map(|v| recolor_value(&v, recolor, *invert)),
-        Step::Effect { effect } => first().map(|v| {
-            let img = v.picture();
-            Value::Picture(Arc::new(crate::fx::apply_effect(&img, effect)))
-        }),
         Step::Compare => {
             // The first result wired in; the window shows them all.
             let mut wired = inputs.iter().flatten();
@@ -657,8 +647,9 @@ mod tests {
             [0.0; 2],
         );
         let c = f.add(
-            Step::Effect {
-                effect: crate::fx::new_effect("gaussian_blur"),
+            Step::Recolor {
+                recolor: Recolor::default(),
+                invert: false,
             },
             [0.0; 2],
         );
@@ -731,8 +722,9 @@ mod tests {
             [0.0; 2],
         );
         let blur = f.add(
-            Step::Effect {
-                effect: crate::fx::new_effect("gaussian_blur"),
+            Step::Recolor {
+                recolor: Recolor::default(),
+                invert: true,
             },
             [0.0; 2],
         );
@@ -754,9 +746,7 @@ mod tests {
         let Ok(Value::Picture(b)) = &r[&out] else {
             panic!("a picture");
         };
-        // The blur softens the square's edge.
-        let edge = b.get_pixel(20, 30).0;
-        assert!(edge[0] > 0 && edge[0] < 220, "{edge:?}");
+        assert_eq!(b.get_pixel(30, 30).0, [220, 20, 20, 255]);
     }
 
     #[test]
@@ -826,8 +816,9 @@ mod tests {
             [0.0; 2],
         );
         let e = f.add(
-            Step::Effect {
-                effect: crate::fx::new_effect("gaussian_blur"),
+            Step::Recolor {
+                recolor: Recolor::default(),
+                invert: true,
             },
             [0.0; 2],
         );
@@ -862,8 +853,9 @@ mod tests {
     fn a_saved_workflow_reads_back_the_same() {
         let mut f = Flow::default();
         let e = f.add(
-            Step::Effect {
-                effect: crate::fx::new_effect("gaussian_blur"),
+            Step::Recolor {
+                recolor: Recolor::default(),
+                invert: true,
             },
             [5.0, 6.0],
         );

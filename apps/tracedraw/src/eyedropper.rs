@@ -1982,39 +1982,9 @@ mod tests {
     }
 
     /// An object with a Hue/Saturation/Lightness effect gives the colour
-    /// it shows (#2380): a red turned green by the hue reads green, and
-    /// paints the next object green; it read the red of its fill.
-    #[test]
-    fn the_colour_of_an_object_with_a_bitmap_effect_is_read_as_shown() {
-        let mut app = App::headless();
-        let a = rect(&mut app, Rect::new(0.0, 0.0, 20.0, 20.0));
-        let b = rect(&mut app, Rect::new(40.0, 0.0, 50.0, 10.0));
-        app.run(Command::SetFill {
-            shapes: vec![a],
-            fill: Fill::Solid(Color::rgb8(220, 0, 0)),
-        });
-        let mut hsl = crate::fx::new_effect("hue_saturation_lightness");
-        hsl.params.insert("hue".into(), 120.0);
-        app.select(vec![a]);
-        app.add_bitmap_effect(hsl);
-        assert!(
-            app.doc().find_shape(a).expect("a").raster_fx.is_some(),
-            "{}",
-            app.status
-        );
-        app.select(Vec::new());
-        app.eyedropper_click(Point::new(10.0, 10.0), false, false, false);
-        let [r, g, b8] = app.eyedropper_color.expect("sampled").to_rgb8();
-        assert!(g > 150 && r < 60 && b8 < 60, "{r} {g} {b8}");
-        app.eyedropper_click(Point::new(45.0, 5.0), false, false, false);
-        let sb = app.doc().find_shape(b).expect("b");
-        assert_eq!(sb.fill, Fill::Solid(Color::rgb8(r, g, b8)));
-    }
-
-    /// #5849: in a CMYK document, a CMYK object with a Gaussian Blur, a
-    /// drop shadow of the black every shadow starts with and an object
-    /// with a bitmap blur read in CMYK, inside and on the soft edge
-    /// beyond the outline; they read in RGB.
+    /// #5849: in a CMYK document, a CMYK object with a Gaussian Blur and a
+    /// drop shadow of the black every shadow starts with read in CMYK, inside
+    /// and on the soft edge beyond the outline; they read in RGB.
     #[test]
     fn effects_read_in_cmyk_in_a_cmyk_document() {
         use tracedraw_core::document::PrimaryColorMode;
@@ -2052,16 +2022,6 @@ mod tests {
                 ..Default::default()
             }),
         });
-        let fx = rect(&mut app, Rect::new(0.0, 100.0, 20.0, 120.0));
-        app.run(Command::SetFill {
-            shapes: vec![fx],
-            fill: Fill::Solid(Color::Cmyk { c: 1.0, m: 0.0, y: 0.0, k: 0.0 }),
-        });
-        let mut blur = crate::fx::new_effect("gaussian_blur");
-        blur.params.insert("radius".into(), 3.0);
-        app.select(vec![fx]);
-        app.add_bitmap_effect(blur);
-        assert!(app.doc().find_shape(fx).expect("fx").raster_fx.is_some(), "{}", app.status);
         app.select(Vec::new());
         let model = |app: &App, p: Point| app.sample_color_at(p, false).map(|c| c.model_name());
         assert_eq!(model(&app, Point::new(20.0, 20.0)), Some("CMYK"), "blur inside");
@@ -2070,7 +2030,6 @@ mod tests {
         // the sharp fill, drawn with nothing round it to blur.
         assert_ne!(app.sample_color_at(Point::new(39.0, 20.0), false), Some(magenta));
         assert_eq!(model(&app, Point::new(123.0, -3.0)), Some("CMYK"), "shadow");
-        assert_eq!(model(&app, Point::new(10.0, 110.0)), Some("CMYK"), "bitmap blur");
         // The shadow alone reads its black ink.
         match app.sample_color_at(Point::new(123.0, -3.0), false) {
             Some(Color::Cmyk { c, m, y, k }) => {

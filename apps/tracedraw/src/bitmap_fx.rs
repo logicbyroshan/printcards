@@ -660,7 +660,7 @@ pub fn mask_bitmap(img: &RgbaImage, slots: &[MaskSlot], hide: bool) -> RgbaImage
             )
         })
         .collect();
-    crate::fx::util::map_px(img, |_, _, p| {
+    map_px(img, |_, _, p| {
         let hit = targets.iter().any(|(c, t)| {
             (p[0] as i32 - c[0]).abs() <= *t
                 && (p[1] as i32 - c[1]).abs() <= *t
@@ -692,6 +692,115 @@ pub fn main_colors(img: &RgbaImage, n: usize) -> Vec<[u8; 3]> {
         .take(n)
         .map(|(c, _)| [c[0] | 4, c[1] | 4, c[2] | 4])
         .collect()
+}
+
+pub(crate) fn clamp8(v: f32) -> u8 {
+    if v.is_nan() {
+        return 0;
+    }
+    v.round().clamp(0.0, 255.0) as u8
+}
+
+pub(crate) fn map_px(
+    img: &RgbaImage,
+    f: impl Fn(u32, u32, &Rgba<u8>) -> Rgba<u8>,
+) -> RgbaImage {
+    let mut out = ImageBuffer::new(img.width(), img.height());
+    for (x, y, p) in img.enumerate_pixels() {
+        out.put_pixel(x, y, f(x, y, p));
+    }
+    out
+}
+
+fn sample(img: &RgbaImage, x: f32, y: f32) -> Rgba<u8> {
+    let (w, h) = (img.width() as i64, img.height() as i64);
+    if w == 0 || h == 0 {
+        return Rgba([0, 0, 0, 0]);
+    }
+    let xi = (x.round() as i64).clamp(0, w - 1);
+    let yi = (y.round() as i64).clamp(0, h - 1);
+    *img.get_pixel(xi as u32, yi as u32)
+}
+
+fn unpremultiply(acc: [f32; 4], n: f32) -> Rgba<u8> {
+    if acc[3] <= 0.0 {
+        return Rgba([0, 0, 0, 0]);
+    }
+    Rgba([
+        clamp8(acc[0] / acc[3]),
+        clamp8(acc[1] / acc[3]),
+        clamp8(acc[2] / acc[3]),
+        clamp8(acc[3] / n.max(1.0)),
+    ])
+}
+
+pub(crate) fn bilinear(img: &RgbaImage, x: f32, y: f32, clear: bool) -> Rgba<u8> {
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    if w < 1.0 || h < 1.0 {
+        return Rgba([0, 0, 0, 0]);
+    }
+    if clear && (x < -0.5 || y < -0.5 || x > w - 0.5 || y > h - 0.5) {
+        return Rgba([0, 0, 0, 0]);
+    }
+    let x = x.clamp(0.0, w - 1.0);
+    let y = y.clamp(0.0, h - 1.0);
+    let x0 = x.floor();
+    let y0 = y.floor();
+    let fx = x - x0;
+    let fy = y - y0;
+    let mut acc = [0f32; 4];
+    for (p, k) in [
+        (sample(img, x0, y0), (1.0 - fx) * (1.0 - fy)),
+        (sample(img, x0 + 1.0, y0), fx * (1.0 - fy)),
+        (sample(img, x0, y0 + 1.0), (1.0 - fx) * fy),
+        (sample(img, x0 + 1.0, y0 + 1.0), fx * fy),
+    ] {
+        let a = p[3] as f32 * k;
+        for c in 0..3 {
+            acc[c] += p[c] as f32 * a;
+        }
+        acc[3] += a;
+    }
+    unpremultiply(acc, 1.0)
+}
+
+pub(crate) fn unsharp(
+    img: &RgbaImage,
+    sigma: f32,
+    k: f32,
+    threshold: f32,
+    preserve: bool,
+) -> RgbaImage {
+    let b = tracedraw_render::bitmap_effects::finite_gaussian_rgba(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        f64::from(sigma.max(0.05)),
+    )
+    .and_then(|raw| RgbaImage::from_raw(img.width(), img.height(), raw))
+    .unwrap_or_else(|| img.clone());
+    map_px(img, |x, y, q| {
+        let s = b.get_pixel(x, y);
+        let d: [f32; 3] = std::array::from_fn(|c| q[c] as f32 - s[c] as f32);
+        if d.iter().fold(0f32, |m, v| m.max(v.abs())) < threshold {
+            return *q;
+        }
+        if preserve {
+            let dl = 0.299 * d[0] + 0.587 * d[1] + 0.114 * d[2];
+            return Rgba([
+                clamp8(q[0] as f32 + dl * k),
+                clamp8(q[1] as f32 + dl * k),
+                clamp8(q[2] as f32 + dl * k),
+                q[3],
+            ]);
+        }
+        Rgba([
+            clamp8(q[0] as f32 + d[0] * k),
+            clamp8(q[1] as f32 + d[1] * k),
+            clamp8(q[2] as f32 + d[2] * k),
+            q[3],
+        ])
+    })
 }
 
 #[cfg(test)]

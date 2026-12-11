@@ -3,7 +3,6 @@
 
 use crate::app::{App, DockerTab};
 use crate::i18n::tr;
-use crate::ui::effects_docker::{effects_matching, every_effect, AnyEffect};
 use crate::ui::field::{bar_fraction, bar_range, set_value_bars, NumField, SPIN_W};
 use tracedraw_core::ShapeKind;
 
@@ -93,51 +92,6 @@ fn symbols_in_four_lines_put_the_buttons_under_the_name() {
     assert!(d.y > i.y + 10.0 && (r.y - d.y).abs() < 2.0 && r.x > d.x, "{after:?}");
     // Nothing runs past the panel's edge.
     assert!(after.iter().all(|(_, p)| p.x < 360.0), "{after:?}");
-}
-
-/// Every effect in one list (#4983): the four families in one list,
-/// sorted by name whatever the family, found by name or family.
-#[test]
-fn every_effect_is_in_one_list() {
-    let all = every_effect();
-    assert!(all.iter().any(|e| matches!(e, AnyEffect::Tool(..))));
-    assert!(all.iter().any(|e| matches!(e, AnyEffect::Panel(..))));
-    assert!(all.iter().any(|e| matches!(e, AnyEffect::Look(_))));
-    assert!(all.iter().any(|e| matches!(e, AnyEffect::Bitmap(_))));
-    let rows = effects_matching(&all, "", tr);
-    assert_eq!(rows.len(), all.len());
-    let names: Vec<String> = rows.iter().map(|(_, n)| n.to_lowercase()).collect();
-    let mut sorted = names.clone();
-    sorted.sort();
-    assert_eq!(names, sorted);
-    // A search finds a look and a bitmap effect by the same word.
-    let blur = effects_matching(&all, "blur", tr);
-    assert!(blur.iter().any(|(e, _)| matches!(e, AnyEffect::Look(_))), "{blur:?}");
-    assert!(blur.iter().any(|(e, _)| matches!(e, AnyEffect::Bitmap(_))), "{blur:?}");
-    // And a family by its name.
-    let looks = effects_matching(&all, &tr("effects.family_look"), tr);
-    assert!(looks.len() >= crate::ui::layer_effects::Kind::ALL.len());
-}
-
-/// An effect picked from the list goes on the selection (a look), or
-/// takes up its tool; the list shows in the Effects panel only with the
-/// option on.
-#[test]
-fn an_effect_from_the_list_goes_on_the_selection() {
-    let (mut app, id) = rect_app();
-    let kind = crate::ui::layer_effects::Kind::GaussianBlur;
-    app.add_any_effect(AnyEffect::Look(kind));
-    let shape = app.doc().shape_on_page(id).expect("shape");
-    assert!(shape.effect_stack().iter().any(|(e, _)| kind.matches(e)));
-    app.add_any_effect(AnyEffect::Tool(crate::tools::Tool::Contour, "effect.contour"));
-    assert_eq!(app.tool, crate::tools::Tool::Contour);
-    let draw = |app: &mut App, ui: &mut egui::Ui| {
-        crate::ui::dockers2::show(app, ui, DockerTab::Effects);
-    };
-    let title = tr("effects.all_title");
-    assert!(!texts(&mut app, 400.0, draw).iter().any(|(t, _)| *t == title));
-    app.settings.effects_one_list = true;
-    assert!(texts(&mut app, 400.0, draw).iter().any(|(t, _)| *t == title));
 }
 
 #[test]

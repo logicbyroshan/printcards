@@ -315,10 +315,6 @@ fn zoom_box(app: &mut App, ui: &mut Ui, id: &str, width: f32) {
 }
 
 pub fn standard_toolbar(app: &mut App, ui: &mut Ui) {
-    if app.pixel_edit.is_some() {
-        crate::ui::pixel_mode::standard_bar(app, ui);
-        return;
-    }
     bar_row(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 1.0;
         ui.set_min_height(std_btn());
@@ -1006,22 +1002,6 @@ fn launch_button(app: &mut App, ui: &mut Ui, bar: &str) {
                 app.open_tracecut();
                 ui.close();
             }
-            // The image editor on the selected picture, as a double click
-            // on it opens it; greyed out with no picture selected.
-            let picture = app.selected_bitmap();
-            if ui
-                .add_enabled(
-                    picture.is_some(),
-                    crate::ui::btn_icons::Ib::new("menu.tools.image_editor"),
-                )
-                .on_disabled_hover_text(tr("menu.tools.image_editor_no_picture"))
-                .clicked()
-            {
-                if let Some(id) = picture {
-                    app.edit_bitmap_inside(id);
-                }
-                ui.close();
-            }
             if ui.ibutton("menu.window.welcome_screen").clicked() {
                 app.show_welcome = true;
                 ui.close();
@@ -1660,10 +1640,6 @@ fn unit_value(ui: &mut Ui, app: &App, label: &str, mm: &mut f64, speed: f64) -> 
 }
 
 pub fn property_bar(app: &mut App, ui: &mut Ui) {
-    if app.pixel_edit.is_some() {
-        crate::ui::pixel_mode::property_bar(app, ui);
-        return;
-    }
     bar_row(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.set_min_height(crate::ui::propbar::BAR_H);
@@ -1678,13 +1654,13 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
         let shapes = app.selected_rc();
         match app.tool {
             Tool::Shape => shape_tool_bar(app, ui),
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes.is_empty() && !app.selected_guides.is_empty() =>
             {
                 crate::ui::propbar::guide_bar(app, ui)
             }
-            Tool::Pick | Tool::FreeformPick if shapes.is_empty() => page_properties(app, ui),
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick if shapes.is_empty() => page_properties(app, ui),
+            Tool::Pick
                 if shapes
                     .iter()
                     .all(|s| matches!(s.kind, ShapeKind::Text { .. })) =>
@@ -1722,7 +1698,7 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 crate::ui::propbar::wrap_part(app, ui);
                 crate::ui::propbar::arrange_part(app, ui);
             }
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes
                     .iter()
                     .all(|s| crate::connectors::Connection::of(s).is_some()) =>
@@ -1733,7 +1709,7 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 vsep(ui);
                 crate::ui::connector_bar::connector_bar(app, ui);
             }
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes
                     .iter()
                     .all(|s| crate::callouts::Callout::of(s).is_some()) =>
@@ -1744,7 +1720,7 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 vsep(ui);
                 crate::ui::callout_bar::callout_bar(app, ui);
             }
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes.iter().all(crate::dimensions::is_dimension) =>
             {
                 // Dimensions selected with the Pick tool: the object
@@ -1753,7 +1729,7 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 vsep(ui);
                 crate::ui::dimension_bar::dimension_bar(app, ui);
             }
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes.len() == 1
                     && shapes
                         .first()
@@ -1769,12 +1745,12 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
             }
             // Several tables selected (a calendar's months) with the
             // option on: the table fields change them all (#5558).
-            Tool::Pick | Tool::FreeformPick if app.many_tables().is_some() => {
+            Tool::Pick if app.many_tables().is_some() => {
                 object_properties(app, ui);
                 vsep(ui);
                 crate::ui::table_bar::table_bar(app, ui, false);
             }
-            Tool::Pick | Tool::FreeformPick
+            Tool::Pick
                 if shapes
                     .iter()
                     .all(|s| matches!(s.kind, ShapeKind::Bitmap { .. })) =>
@@ -1788,24 +1764,7 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 crate::ui::propbar::wrap_part(app, ui);
                 crate::ui::propbar::arrange_part(app, ui);
             }
-            Tool::Pick | Tool::FreeformPick
-                if shapes.len() == 1
-                    && shapes.first().is_some_and(|s| {
-                        s.effects
-                            .iter()
-                            .any(|e| matches!(e, tracedraw_core::live::Effect::Contour { .. }))
-                    }) =>
-            {
-                // An object with a contour selected with the Pick tool:
-                // the object fields, then the contour's, so it changes
-                // without a change of tool (#4836).
-                object_properties(app, ui);
-                vsep(ui);
-                crate::ui::contour_bar::contour_controls(app, ui);
-                crate::ui::propbar::sep(ui);
-                crate::ui::contour_bar::contour_actions(app, ui);
-            }
-            Tool::Pick | Tool::FreeformPick => {
+            Tool::Pick => {
                 object_properties(app, ui);
                 // Several objects: grouping, combining and shaping them
                 // come right after the object fields, before the fields
@@ -1890,10 +1849,6 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
             | Tool::BSpline
             | Tool::CurvaturePen
             | Tool::ThreePointCurve => curve_tool_properties(app, ui),
-            Tool::Blend => crate::ui::effect_bars::blend_bar(app, ui),
-            Tool::Extrude => crate::ui::extrude_bar::extrude_bar(app, ui),
-            Tool::Envelope => crate::ui::envelope_ui::envelope_bar(app, ui),
-            Tool::Distort => crate::ui::distort_bar::distort_bar(app, ui),
             Tool::ShapeBuilder => shape_builder_bar(app, ui),
             Tool::Eraser => {
                 let mut w = app.units.from_mm(app.eraser_width);
@@ -1952,7 +1907,6 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
             | Tool::Smudge
             | Tool::Roughen => crate::ui::brush_bars::brush_bar(app, ui),
             Tool::VariableOutline => crate::variable_outline::variable_outline_bar(app, ui),
-            Tool::Contour => crate::ui::contour_bar::contour_bar(app, ui),
             Tool::Crop => crate::ui::crop_bar::crop_bar(app, ui),
             Tool::Knife => crate::ui::drawing_bars::knife_bar(app, ui),
             Tool::Join => {
@@ -2095,7 +2049,6 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                 }
                 crate::ui::propbar::bar_hint(ui, tr("status.anchor_hint"));
             }
-            Tool::DropShadow => shadow_bar(app, ui, &shapes),
             Tool::Transparency => {
                 // The two ways of the tool: a click makes the whole object
                 // evenly transparent, or a drag lays a gradient.
@@ -2131,29 +2084,6 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                         "transparency.hint"
                     };
                     crate::ui::propbar::bar_hint(ui, tr(hint));
-                }
-            }
-            Tool::FreeTransform => {
-                for m in crate::app::FreeTransformMode::ALL {
-                    if ui
-                        .iselectable(app.free_transform_mode == m, m.label_key())
-                        .rich_tip(crate::ui::tips::keyed(m.label_key()))
-                        .clicked()
-                    {
-                        app.free_transform_mode = m;
-                    }
-                }
-                vsep(ui);
-                ui.checkbox(
-                    &mut app.free_transform_duplicate,
-                    tr("toolbar.apply_to_duplicate"),
-                )
-                .rich_tip(crate::ui::tips::keyed("toolbar.apply_to_duplicate"));
-                vsep(ui);
-                if !shapes.is_empty() {
-                    object_properties(app, ui);
-                } else {
-                    crate::ui::propbar::bar_hint(ui, tr("hint.bar_free_transform"));
                 }
             }
             Tool::ColorEyedropper => {
@@ -2287,124 +2217,6 @@ pub fn property_bar(app: &mut App, ui: &mut Ui) {
                     .size(11.0),
                 );
             }
-            Tool::BlockShadow => {
-                use tracedraw_core::{geometry::Vec2 as CVec2, live::Effect};
-                // The selected object's block shadow, else the defaults.
-                let current = shapes.first().and_then(|s| {
-                    s.effects.iter().find_map(|e| match e {
-                        Effect::BlockShadow {
-                            offset,
-                            color,
-                            gap,
-                            expand,
-                        } => Some((*offset, *color, *gap, *expand)),
-                        _ => None,
-                    })
-                });
-                let (mut offset, mut color, mut gap, mut expand) = current.unwrap_or((
-                    CVec2::new(5.0, -5.0),
-                    app.block_shadow_color,
-                    app.block_shadow_gap,
-                    app.block_shadow_expand,
-                ));
-                let mut changed = false;
-                let mut depth = offset.hypot();
-                let mut dir = offset.y.atan2(offset.x).to_degrees();
-                changed |= dim_labelled_as(ui, "toolbar.depth", "toolbar.block_depth_desc", |ui| {
-                    ui.add(
-                        crate::ui::field::NumField::new(&mut depth)
-                            .speed(0.1)
-                            .range(0.0..=500.0)
-                            .fixed_decimals(2)
-                            .suffix(" mm"),
-                    )
-                })
-                .changed();
-                changed |= dim_labelled_as(
-                    ui,
-                    "toolbar.direction",
-                    "toolbar.block_direction_desc",
-                    |ui| {
-                        ui.add(
-                            crate::ui::field::NumField::new(&mut dir)
-                                .speed(1.0)
-                                .range(-180.0..=180.0)
-                                .fixed_decimals(1)
-                                .suffix("°"),
-                        )
-                    },
-                )
-                .changed();
-                if changed {
-                    let a = dir.to_radians();
-                    offset = CVec2::new(depth * a.cos(), depth * a.sin());
-                }
-                if crate::ui::color_picker::color_button(ui, &mut color) {
-                    changed = true;
-                }
-                changed |= dim_labelled_as(ui, "toolbar.gap", "toolbar.block_gap_desc", |ui| {
-                    ui.add(
-                        crate::ui::field::NumField::new(&mut gap)
-                            .speed(0.05)
-                            .range(0.0..=50.0)
-                            .fixed_decimals(2)
-                            .suffix(" mm"),
-                    )
-                })
-                .changed();
-                // Expand: the shadow grown all round (#4378).
-                changed |= dim_labelled_as(
-                    ui,
-                    "toolbar.block_expand",
-                    "toolbar.block_expand_desc",
-                    |ui| {
-                        ui.add(
-                            crate::ui::field::NumField::new(&mut expand)
-                                .speed(0.05)
-                                .range(0.0..=100.0)
-                                .fixed_decimals(2)
-                                .suffix(" mm"),
-                        )
-                    },
-                )
-                .changed();
-                if changed {
-                    app.block_shadow_color = color;
-                    app.block_shadow_gap = gap;
-                    app.block_shadow_expand = expand;
-                    if current.is_some() {
-                        app.push_effect(
-                            Effect::BlockShadow {
-                                offset,
-                                color,
-                                gap,
-                                expand,
-                            },
-                            true,
-                        );
-                    }
-                }
-                vsep(ui);
-                if ui
-                    .add_enabled(
-                        current.is_some(),
-                        crate::ui::btn_icons::Ib::new("toolbar.clear_block_shadow"),
-                    )
-                    .rich_tip(crate::ui::tips::keyed("toolbar.clear_block_shadow"))
-                    .clicked()
-                {
-                    app.remove_effects_of_kind(&Effect::BlockShadow {
-                        offset: CVec2::ZERO,
-                        color,
-                        gap,
-                        expand: 0.0,
-                    });
-                }
-                if current.is_none() {
-                    crate::ui::propbar::bar_hint(ui, tr("hint.bar_block_shadow"));
-                }
-            }
-            Tool::InnerShadow => inner_shadow_bar(app, ui),
             Tool::InteractiveFill => interactive_fill_bar(app, ui, &shapes),
             Tool::ShapeRecognition | Tool::Sketch => crate::ui::drawing_bars::drawing_bar(app, ui),
             Tool::AreaFill => crate::ui::fill_tool_bars::smart_fill_bar(app, ui),
@@ -2581,8 +2393,6 @@ fn object_properties(app: &mut App, ui: &mut Ui) {
         return;
     }
     crate::ui::propbar::object_bar(app, ui);
-    // The radius of the object's Gaussian Blur, when it has one (#4091).
-    crate::blur_bar::blur_part(app, ui);
     // The nudge distances, at hand while objects are moved with the
     // arrow keys (#2608): under "···" unless put on the bar (#4568).
     if crate::ui::propbar::on_bar(app, crate::ui::propbar::MORE_NUDGE) {
@@ -2980,7 +2790,7 @@ pub(crate) fn merge_mode_list(
     ui: &mut Ui,
     salt: &str,
     width: f32,
-    set: &mut crate::effects_ui::TransparencySettings,
+    set: &mut crate::ui::transparency_docker::TransparencySettings,
     shown: bool,
     field: &mut Option<crate::mixed::TransparencyField>,
 ) -> egui::Response {
@@ -3044,7 +2854,7 @@ pub(crate) fn merge_mode_list(
 
 /// See [`transparency_state`].
 pub(crate) type TransparencyState = (
-    crate::effects_ui::TransparencySettings,
+    crate::ui::transparency_docker::TransparencySettings,
     Option<usize>,
     Vec<crate::mixed::TransparencyField>,
     bool,
@@ -3148,7 +2958,7 @@ fn transparency_controls(app: &mut App, ui: &mut Ui, stacked: bool) {
     ];
     let target_shown = !mixed.contains(&F::Target);
     let target_list =
-        |ui: &mut Ui, set: &mut crate::effects_ui::TransparencySettings, field: &mut Option<F>| {
+        |ui: &mut Ui, set: &mut crate::ui::transparency_docker::TransparencySettings, field: &mut Option<F>| {
             crate::ui::keynav::ComboBox::from_id_salt("transparency_target")
                 .selected_text(if target_shown {
                     targets[(set.target as usize).min(2)].clone()
@@ -4801,451 +4611,6 @@ fn path_thumbnail(
     resp
 }
 
-/// The Drop Shadow and Inner Shadow tools' buttons at the start of both
-/// shadow bars, the one in use pushed in: a click changes tool, as in
-/// CorelDRAW. Users looked for an inner shadow on the Drop Shadow bar and
-/// took its feather direction Inside for it (discussion #2462).
-fn shadow_tool_buttons(app: &mut App, ui: &mut Ui) {
-    for (tool, name, desc) in [
-        (Tool::DropShadow, "tool.drop_shadow", "tooldesc.drop_shadow"),
-        (
-            Tool::InnerShadow,
-            "tool.inner_shadow",
-            "tooldesc.inner_shadow",
-        ),
-    ] {
-        let on = app.tool == tool;
-        if crate::ui::propbar::tool_button(ui, tool, &crate::ui::tips::pair(name, desc), true, on)
-            .clicked()
-            && !on
-        {
-            app.set_tool(tool);
-        }
-    }
-    vsep(ui);
-}
-
-/// The Inner Shadow tool's property bar (#2473): offset, colour, opacity,
-/// feathering and merge mode of the selected object's inner shadow, else
-/// of the next one dragged, and a button that removes it.
-fn inner_shadow_bar(app: &mut App, ui: &mut Ui) {
-    use tracedraw_core::{geometry::Vec2 as CVec2, live::Effect};
-    shadow_tool_buttons(app, ui);
-    let current = app.selected_inner_shadow_at();
-    let has_selection = !app.selection.is_empty();
-    let (mut offset, mut st) = current.unwrap_or((CVec2::new(2.0, -2.0), app.inner_shadow));
-    let mut changed = false;
-    // Apply where the Drop Shadow bar has it, after the tool buttons, and
-    // always there (greyed while the object has one), so it is not lost
-    // past the end of a narrow bar (#3353).
-    ui.label(
-        egui::RichText::new(tr("effect.inner_shadow"))
-            .color(Tokens::text_dim())
-            .size(11.0),
-    );
-    let apply = ui
-        .add_enabled(
-            has_selection && current.is_none(),
-            crate::ui::btn_icons::Ib::new("docker.apply"),
-        )
-        .rich_tip(crate::ui::tips::pair(
-            "docker.apply",
-            "toolbar.apply_inner_shadow_desc",
-        ))
-        .clicked();
-    let mut dx = offset.x;
-    let mut dy = offset.y;
-    changed |= dim_labelled_as(
-        ui,
-        "docker.offset",
-        "toolbar.inner_shadow_offset_desc",
-        |ui| {
-            ui.add(
-                crate::ui::field::NumField::new(&mut dx)
-                    .speed(0.1)
-                    .range(-500.0..=500.0)
-                    .fixed_decimals(2)
-                    .suffix(" mm"),
-            )
-        },
-    )
-    .changed();
-    changed |= ui
-        .add(
-            crate::ui::field::NumField::new(&mut dy)
-                .speed(0.1)
-                .range(-500.0..=500.0)
-                .fixed_decimals(2)
-                .suffix(" mm"),
-        )
-        .rich_tip(crate::ui::tips::pair(
-            "docker.offset",
-            "toolbar.inner_shadow_offset_desc",
-        ))
-        .changed();
-    offset = CVec2::new(dx, dy);
-    if crate::ui::color_picker::color_button(ui, &mut st.color) {
-        changed = true;
-    }
-    let mut opacity = (st.opacity * 100.0).round();
-    if dim_labelled_as(ui, "toolbar.opacity", "toolbar.shadow_opacity_desc", |ui| {
-        ui.add(
-            crate::ui::field::NumField::new(&mut opacity)
-                .range(0.0..=100.0)
-                .suffix(" %"),
-        )
-    })
-    .changed()
-    {
-        st.opacity = opacity / 100.0;
-        changed = true;
-    }
-    if dim_labelled(ui, "toolbar.feathering", |ui| {
-        ui.add(
-            crate::ui::field::NumField::new(&mut st.blur)
-                .speed(0.1)
-                .range(0.0..=50.0)
-                .suffix(" mm"),
-        )
-    })
-    .changed()
-    {
-        changed = true;
-    }
-    dim_labelled(ui, "transparency.merge_mode", |ui| {
-        crate::ui::keynav::ComboBox::from_id_salt("inner_shadow_merge")
-            .selected_text(st.merge.name())
-            .width(90.0)
-            .show_ui(ui, |ui| {
-                for m in tracedraw_core::live::MergeMode::ALL {
-                    if ui.selectable_label(st.merge == m, m.name()).clicked() {
-                        st.merge = m;
-                        changed = true;
-                    }
-                }
-            })
-    });
-    let effect = Effect::InnerShadow {
-        offset,
-        color: st.color,
-        opacity: st.opacity,
-        blur: st.blur,
-        merge: st.merge,
-        spread: st.spread,
-    };
-    if changed {
-        app.inner_shadow = st;
-        if current.is_some() {
-            app.push_effect(effect.clone(), true);
-        }
-    }
-    if apply {
-        app.push_effect(effect.clone(), true);
-    }
-    vsep(ui);
-    if ui
-        .add_enabled(
-            current.is_some(),
-            crate::ui::btn_icons::Ib::new("toolbar.clear_inner_shadow"),
-        )
-        .rich_tip(crate::ui::tips::keyed("toolbar.clear_inner_shadow"))
-        .clicked()
-    {
-        app.remove_effects_of_kind(&effect);
-    }
-    if current.is_none() {
-        crate::ui::propbar::bar_hint(ui, tr("hint.bar_inner_shadow"));
-    }
-}
-
-/// The Drop Shadow tool's property bar: presets, opacity, feathering and
-/// its direction and edges, merge mode, the flat offset or the
-/// perspective angle, stretch and fade, colour, Break Apart and Clear.
-/// The Drop Shadow bar's less used fields: the feather direction and
-/// edges and the merge mode. True when one changed.
-fn shadow_feather_part(ui: &mut Ui, sh: &mut tracedraw_core::Shadow) -> bool {
-    use tracedraw_core::shadow::{FeatherDirection, FeatherEdges};
-    let mut changed = false;
-    let dir_key = |d: FeatherDirection| match d {
-        FeatherDirection::Inside => "shadow.feather_inside",
-        FeatherDirection::Middle => "shadow.feather_middle",
-        FeatherDirection::Outside => "shadow.feather_outside",
-        FeatherDirection::Average => "shadow.feather_average",
-    };
-    crate::ui::keynav::ComboBox::from_id_salt("shadow_feather_dir")
-        .selected_text(tr(dir_key(sh.feather_direction)))
-        .width(80.0)
-        .show_ui(ui, |ui| {
-            for d in FeatherDirection::ALL {
-                if ui
-                    .selectable_label(sh.feather_direction == d, tr(dir_key(d)))
-                    .clicked()
-                {
-                    sh.feather_direction = d;
-                    changed = true;
-                }
-            }
-        })
-        .response
-        .rich_tip(tr("shadow.feather_direction"));
-    let edge_key = |e: FeatherEdges| match e {
-        FeatherEdges::Linear => "shadow.edges_linear",
-        FeatherEdges::Squared => "shadow.edges_squared",
-        FeatherEdges::InvertedSquared => "shadow.edges_inverted_squared",
-        FeatherEdges::Flat => "shadow.edges_flat",
-    };
-    crate::ui::keynav::ComboBox::from_id_salt("shadow_feather_edges")
-        .selected_text(tr(edge_key(sh.feather_edges)))
-        .width(96.0)
-        .show_ui(ui, |ui| {
-            for e in FeatherEdges::ALL {
-                if ui
-                    .selectable_label(sh.feather_edges == e, tr(edge_key(e)))
-                    .clicked()
-                {
-                    sh.feather_edges = e;
-                    changed = true;
-                }
-            }
-        })
-        .response
-        .rich_tip(tr("shadow.feather_edges"));
-    dim_labelled(ui, "transparency.merge_mode", |ui| {
-        crate::ui::keynav::ComboBox::from_id_salt("shadow_merge")
-            .selected_text(sh.merge.name())
-            .width(90.0)
-            .show_ui(ui, |ui| {
-                for m in tracedraw_core::live::MergeMode::ALL {
-                    if ui.selectable_label(sh.merge == m, m.name()).clicked() {
-                        sh.merge = m;
-                        changed = true;
-                    }
-                }
-            })
-    });
-    changed
-}
-
-fn shadow_bar(app: &mut App, ui: &mut Ui, shapes: &[tracedraw_core::Shape]) {
-    use tracedraw_core::shadow::{Perspective, ShadowEdge};
-    let dim = |ui: &mut Ui, key: &str| {
-        ui.label(
-            egui::RichText::new(tr(key))
-                .color(Tokens::text_dim())
-                .size(11.0),
-        );
-    };
-    // The shadow the handles are on: the first selected object with one.
-    let first = app.selected_shadow().map(|(_, sh, _)| sh);
-    let mut sh = app.shadow_bar_shadow();
-    let mut changed = false;
-    shadow_tool_buttons(app, ui);
-    dim(ui, "toolbar.drop_shadow");
-    if ui
-        .add_enabled(
-            !shapes.is_empty() && first.is_none(),
-            crate::ui::btn_icons::Ib::new("docker.apply"),
-        )
-        .rich_tip(crate::ui::tips::pair(
-            "docker.apply",
-            "toolbar.apply_shadow_desc",
-        ))
-        .clicked()
-    {
-        app.set_shadow(Some(sh), false);
-    }
-    let mut preset = None;
-    crate::ui::keynav::ComboBox::from_id_salt("shadow_presets")
-        .selected_text(tr("shadow.presets"))
-        .width(110.0)
-        .show_ui(ui, |ui| {
-            for (key, _) in tracedraw_core::Shadow::presets() {
-                if ui
-                    .selectable_label(false, tr(&format!("shadow.preset.{key}")))
-                    .clicked()
-                {
-                    preset = Some(key);
-                }
-            }
-        })
-        .response
-        .rich_tip(crate::ui::tips::keyed("shadow.presets"));
-    if let Some(key) = preset {
-        app.apply_shadow_preset(key);
-        return;
-    }
-    vsep(ui);
-    // Flat or standing on an edge.
-    let kind_key = |p: Option<ShadowEdge>| match p {
-        None => "shadow.flat",
-        Some(ShadowEdge::Bottom) => "shadow.edge_bottom",
-        Some(ShadowEdge::Top) => "shadow.edge_top",
-        Some(ShadowEdge::Left) => "shadow.edge_left",
-        Some(ShadowEdge::Right) => "shadow.edge_right",
-    };
-    let current = sh.perspective.map(|p| p.edge);
-    crate::ui::keynav::ComboBox::from_id_salt("shadow_kind")
-        .selected_text(tr(kind_key(current)))
-        .width(110.0)
-        .show_ui(ui, |ui| {
-            let mut options = vec![None];
-            options.extend(ShadowEdge::ALL.iter().map(|e| Some(*e)));
-            for o in options {
-                if ui.selectable_label(current == o, tr(kind_key(o))).clicked() {
-                    sh.perspective = o.map(|e| {
-                        let mut per = Perspective::new(e);
-                        if let Some(old) = sh.perspective {
-                            per.fade = old.fade;
-                            per.stretch = old.stretch;
-                        }
-                        per
-                    });
-                    changed = true;
-                }
-            }
-        })
-        .response
-        .rich_tip(crate::ui::tips::pair(
-            "toolbar.shadow_kind",
-            "toolbar.shadow_kind_desc",
-        ));
-    let mut opacity = (sh.opacity * 100.0).round();
-    if dim_labelled_as(ui, "toolbar.opacity", "toolbar.shadow_opacity_desc", |ui| {
-        ui.add(
-            crate::ui::field::NumField::new(&mut opacity)
-                .range(0.0..=100.0)
-                .suffix(" %"),
-        )
-    })
-    .changed()
-    {
-        sh.opacity = opacity / 100.0;
-        changed = true;
-    }
-    let mut blur = sh.blur;
-    if dim_labelled(ui, "toolbar.feathering", |ui| {
-        ui.add(
-            crate::ui::field::NumField::new(&mut blur)
-                .speed(0.1)
-                .range(0.0..=50.0)
-                .suffix(" mm"),
-        )
-    })
-    .changed()
-    {
-        sh.blur = blur;
-        changed = true;
-    }
-    // Feather direction, edges and merge mode: under "···" unless put
-    // on the bar (#4568).
-    use crate::ui::propbar::{on_bar, MORE_SHADOW_FEATHER};
-    if on_bar(app, MORE_SHADOW_FEATHER) {
-        changed |= shadow_feather_part(ui, &mut sh);
-    }
-    vsep(ui);
-    match sh.perspective.as_mut() {
-        None => {
-            let mut dx = sh.offset.x;
-            let mut dy = sh.offset.y;
-            changed |= dim_labelled_as(ui, "docker.offset", "toolbar.shadow_offset_desc", |ui| {
-                ui.add(
-                    crate::ui::field::NumField::new(&mut dx)
-                        .speed(0.1)
-                        .suffix(" mm"),
-                )
-            })
-            .changed();
-            changed |= ui
-                .add(
-                    crate::ui::field::NumField::new(&mut dy)
-                        .speed(0.1)
-                        .suffix(" mm"),
-                )
-                .rich_tip(crate::ui::tips::pair(
-                    "docker.offset",
-                    "toolbar.shadow_offset_desc",
-                ))
-                .changed();
-            sh.offset = tracedraw_core::geometry::Vec2::new(dx, dy);
-        }
-        Some(per) => {
-            changed |= dim_labelled_as(ui, "shadow.angle", "toolbar.shadow_angle_desc", |ui| {
-                ui.add(
-                    crate::ui::field::NumField::new(&mut per.angle)
-                        .range(-360.0..=360.0)
-                        .suffix("°"),
-                )
-            })
-            .changed();
-            let mut stretch = (per.stretch * 100.0).round();
-            if dim_labelled(ui, "shadow.stretch", |ui| {
-                ui.add(
-                    crate::ui::field::NumField::new(&mut stretch)
-                        .range(0.0..=1000.0)
-                        .suffix(" %"),
-                )
-            })
-            .changed()
-            {
-                per.stretch = stretch / 100.0;
-                changed = true;
-            }
-            let mut fade = (per.fade * 100.0).round();
-            if dim_labelled(ui, "shadow.fade", |ui| {
-                ui.add(
-                    crate::ui::field::NumField::new(&mut fade)
-                        .range(0.0..=100.0)
-                        .suffix(" %"),
-                )
-            })
-            .changed()
-            {
-                per.fade = fade / 100.0;
-                changed = true;
-            }
-        }
-    }
-    if crate::ui::color_picker::color_button(ui, &mut sh.color) {
-        changed = true;
-    }
-    vsep(ui);
-    if ui
-        .add_enabled(
-            app.can_break_shadow_apart(),
-            crate::ui::btn_icons::Ib::new("shadow.break_apart"),
-        )
-        .rich_tip(tr("shadow.break_apart_tip"))
-        .clicked()
-    {
-        app.break_shadow_apart();
-    }
-    if ui
-        .add_enabled(
-            first.is_some(),
-            crate::ui::btn_icons::Ib::new("toolbar.clear_shadow"),
-        )
-        .rich_tip(crate::ui::tips::keyed("toolbar.clear_shadow"))
-        .clicked()
-    {
-        app.set_shadow(None, false);
-    }
-    crate::ui::propbar::more_menu(
-        app,
-        ui,
-        "shadow",
-        &[(MORE_SHADOW_FEATHER, "shadow.feather_group", true)],
-        |_, ui, _| {
-            ui.horizontal(|ui| changed |= shadow_feather_part(ui, &mut sh));
-        },
-    );
-    if changed {
-        app.shadow_bar_changed(sh, first.is_some());
-    }
-    if shapes.is_empty() {
-        dim(ui, "toolbar.shadow_hint");
-    }
-}
-
 /// The Selection mode list: nodes are chosen by a rectangle or by a
 /// freehand loop drawn around them. The Shape tool's bar and the Mesh
 /// Fill tool's share it (discussion #2730).
@@ -5617,113 +4982,6 @@ mod tests {
         assert_eq!(app.settings.micro_nudge_mm, 0.125);
     }
 
-    /// The Inner Shadow bar has Apply where the Drop Shadow bar has it,
-    /// right after the tool buttons; it gives the selected object an
-    /// inner shadow and stays on the bar, greyed, once it has one (#3353).
-    #[test]
-    fn the_inner_shadow_bar_applies_like_the_drop_shadow_bar() {
-        use crate::tools::Tool;
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        app.show_welcome = false;
-        app.set_tool(Tool::InnerShadow);
-        let id = app
-            .new_shape(ShapeKind::Rect {
-                rect: tracedraw_core::Rect::new(10.0, 10.0, 40.0, 30.0),
-                radius: 0.0,
-                corners: None,
-            })
-            .expect("shape");
-        app.select(vec![id]);
-        frame(&ctx, &mut app, Vec::new());
-        let texts = frame(&ctx, &mut app, Vec::new());
-        let find = |texts: &[(String, egui::Rect)], v: &str| {
-            texts.iter().find(|(t, _)| t == v).map(|(_, r)| *r)
-        };
-        let apply = find(&texts, &tr("docker.apply")).expect("Apply on the bar");
-        let offset = find(&texts, &tr("docker.offset")).expect("the offset");
-        assert!(apply.max.x < offset.min.x, "Apply before the settings");
-        assert!(app.selected_inner_shadow_at().is_none());
-        let at = apply.center();
-        let button = |pressed| egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame(&ctx, &mut app, vec![egui::Event::PointerMoved(at)]);
-        frame(&ctx, &mut app, vec![button(true)]);
-        frame(&ctx, &mut app, vec![button(false)]);
-        assert!(app.selected_inner_shadow_at().is_some(), "applied");
-        let texts = frame(&ctx, &mut app, Vec::new());
-        assert!(find(&texts, &tr("docker.apply")).is_some(), "still there");
-    }
-
-    /// Both shadow bars start with the Drop Shadow and Inner Shadow tools'
-    /// buttons, the one in use pushed in; a click on the other changes
-    /// tool (discussion #2462).
-    #[test]
-    fn the_shadow_bars_switch_between_drop_and_inner_shadow() {
-        use crate::tools::Tool;
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        app.show_welcome = false;
-        let tips = [
-            crate::ui::tips::pair("tool.drop_shadow", "tooldesc.drop_shadow"),
-            crate::ui::tips::pair("tool.inner_shadow", "tooldesc.inner_shadow"),
-        ];
-        for tool in [Tool::DropShadow, Tool::InnerShadow] {
-            app.set_tool(tool);
-            crate::ui::tips::start_recording();
-            frame(&ctx, &mut app, Vec::new());
-            let seen = crate::ui::tips::recorded();
-            for t in &tips {
-                assert!(seen.contains(t), "{tool:?}: {t}");
-            }
-        }
-        // A click on the second button (Inner Shadow) from the Drop
-        // Shadow tool, then on the first one back.
-        let run = |app: &mut App, events: Vec<egui::Event>| {
-            let mut at = egui::Rect::NOTHING;
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(800.0, 200.0),
-                )),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                ui.horizontal(|ui| {
-                    shadow_tool_buttons(app, ui);
-                    at = ui.min_rect();
-                });
-            });
-            out.textures_delta.clear();
-            at
-        };
-        let click = |app: &mut App, pos: egui::Pos2| {
-            let button = |pressed| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            };
-            run(app, vec![egui::Event::PointerMoved(pos)]);
-            run(app, vec![button(true)]);
-            run(app, vec![button(false)]);
-        };
-        app.set_tool(Tool::DropShadow);
-        let row = run(&mut app, Vec::new());
-        let side = row.height();
-        let first = egui::pos2(row.left() + side / 2.0, row.center().y);
-        let second = egui::pos2(row.left() + side * 1.5 + 4.0, row.center().y);
-        click(&mut app, second);
-        assert_eq!(app.tool, Tool::InnerShadow);
-        click(&mut app, first);
-        assert_eq!(app.tool, Tool::DropShadow);
-    }
-
     /// The Common Shapes picker has an All tab listing every set at once,
     /// each under its name, besides the tab of each set (#1650).
     #[test]
@@ -5880,7 +5138,6 @@ mod tests {
         assert!(has("menu.tools.font_manager"));
         assert!(has("menu.tools.tracecut"));
         assert!(has("menu.window.welcome_screen"));
-        assert!(has("menu.tools.image_editor"));
         assert!(
             !has("menu.tools.color_management"),
             "not in the Launch list"
@@ -5903,65 +5160,6 @@ mod tests {
             frame(&ctx, &mut app, Vec::new());
         }
         assert!(matches!(app.dialog, Dialog::FontManager(_)));
-    }
-
-    /// The Launch list opens the image editor on the selected picture,
-    /// and greys the entry out with no picture selected.
-    #[test]
-    fn the_launch_list_opens_the_image_editor_on_the_picture() {
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        app.show_welcome = false;
-        let img = image::RgbaImage::from_pixel(8, 6, image::Rgba([200, 60, 60, 255]));
-        let png = crate::bitmap_fx::encode(&img).expect("png");
-        let id = app
-            .new_shape(ShapeKind::Bitmap {
-                rect: Rect::new(10.0, 10.0, 18.0, 16.0),
-                width_px: 8,
-                height_px: 6,
-                png: png.into(),
-                fx: None,
-            })
-            .expect("a layer");
-        app.select(vec![]);
-        let open = |app: &mut App| {
-            for _ in 0..3 {
-                frame(&ctx, app, Vec::new());
-            }
-            egui::Popup::open_id(&ctx, egui::Id::new(("launch_menu", "standard")));
-            let mut texts = Vec::new();
-            for _ in 0..3 {
-                texts = frame(&ctx, app, Vec::new());
-            }
-            texts
-                .iter()
-                .find(|(t, _)| *t == tr("menu.tools.image_editor"))
-                .map(|(_, r)| r.center())
-                .expect("Image Editor in the list")
-        };
-        let click = |app: &mut App, at: egui::Pos2| {
-            let button = |pressed| egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            };
-            frame(&ctx, app, vec![egui::Event::PointerMoved(at)]);
-            frame(&ctx, app, vec![button(true)]);
-            frame(&ctx, app, vec![button(false)]);
-            for _ in 0..3 {
-                frame(&ctx, app, Vec::new());
-            }
-        };
-        // Nothing selected: the entry does nothing.
-        let at = open(&mut app);
-        click(&mut app, at);
-        assert!(app.pixel_edit.is_none(), "greyed out with no picture");
-        // The picture selected: it opens in the image editor.
-        app.select(vec![id]);
-        let at = open(&mut app);
-        click(&mut app, at);
-        assert!(app.pixel_edit.is_some(), "the image editor is open");
     }
 
     /// Wrap Paragraph Text is on the bar with paragraph text alone or a

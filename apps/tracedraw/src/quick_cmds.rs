@@ -152,28 +152,6 @@ impl App {
                 .iter()
                 .any(|s| matches!(s.kind, ShapeKind::Text { .. }))
     }
-
-    /// Ctrl+A with Options > Edit > "Ctrl+A selects the same kind first"
-    /// (#5441): with objects selected, the first press takes every object
-    /// of the page of the same kinds; when that is what is selected
-    /// already, all objects. False when it chose nothing different, so
-    /// the plain Select All runs.
-    pub fn select_all_same_kind(&mut self) -> bool {
-        if !self.settings.select_all_same_kind_first || self.selection.is_empty() {
-            return false;
-        }
-        let selected = self.selected_shapes();
-        let mut ids = self.similar_ids(&selected, crate::select_similar::Similar::Kind);
-        ids.sort();
-        ids.dedup();
-        let mut now = self.selection.clone();
-        now.sort();
-        if ids.is_empty() || ids == now {
-            return false;
-        }
-        self.select(ids);
-        true
-    }
 }
 
 impl App {
@@ -324,15 +302,6 @@ mod tests {
             shape: Shape::new(id, ShapeKind::Path { path, closed: false }),
         });
         app.select(vec![a]);
-        // Off: nothing changes Ctrl+A.
-        assert!(!app.select_all_same_kind());
-        app.settings.select_all_same_kind_first = true;
-        assert!(app.select_all_same_kind());
-        let mut sel = app.selection.clone();
-        sel.sort();
-        assert_eq!(sel, vec![a, b]);
-        // The second press: the plain Select All.
-        assert!(!app.select_all_same_kind());
     }
 
     #[test]

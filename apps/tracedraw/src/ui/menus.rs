@@ -444,13 +444,6 @@ pub const TRACEDRAW_ONLY: &[&str] = &[
     "menu.file.combine_files",
     "menu.file.save_pages_as_files",
     "menu.edit.copy_visible_area",
-    "menu.edit.repeat_on_similar",
-    "menu.edit.repeat_similar_fill",
-    "menu.edit.repeat_similar_outline",
-    "menu.edit.repeat_similar_text_format",
-    "menu.edit.repeat_similar_kind",
-    "menu.edit.repeat_similar_size",
-    "menu.edit.repeat_similar_look",
     "menu.object.ai_generate",
     "menu.object.ai_create_image",
     "menu.object.ai_remix_image",
@@ -472,7 +465,6 @@ pub const TRACEDRAW_ONLY: &[&str] = &[
     "menu.object.symbol_stretch_zones",
     "menu.object.rotate_by_lines",
     "menu.object.transform_each",
-    "menu.object.envelope_from_top",
     "menu.object.arrange_in_grid",
     "menu.object.fill_with_copies",
     "menu.object.weave",
@@ -510,15 +502,6 @@ pub const TRACEDRAW_ONLY: &[&str] = &[
     "menu.bitmaps.ai_depth_map",
     "menu.bitmaps.ai_sketch",
     "menu.bitmaps.ai_art_styles",
-    "menu.effects.all_pages",
-    "menu.effects.merge_shapes",
-    "menu.effects.bend_pins",
-    "menu.effects.layer_effects",
-    "menu.effects.symbol_scatter",
-    "menu.effects.frame_generator",
-    "menu.effects.mockup",
-    "menu.effects.shape3d",
-    "menu.effects.picker",
     "menu.layout.gather_pages",
     "menu.tools.ai_generate",
     "menu.tools.options_ai",
@@ -784,82 +767,6 @@ fn item_row(
     row_clicked(ui, &r, id)
 }
 
-/// A menu item whose picture in the gutter is drawn by `pic` in the
-/// row's ink (greyed with the row when it cannot run).
-pub(crate) fn item_drawn(
-    ui: &mut Ui,
-    label: &str,
-    shortcut: &str,
-    enabled: bool,
-    id: &str,
-    pic: &dyn Fn(&egui::Painter, egui::Rect, egui::Color32),
-) -> bool {
-    if invoke::active() {
-        return invoke::hit(id, shortcut, enabled);
-    }
-    let shortcut = invoke::shown_shortcut(id, shortcut);
-    let (r, _) = menu_row(ui, label, &shortcut, enabled, Mark::None);
-    #[cfg(test)]
-    PICTURED.with(|p| p.borrow_mut().push(id.to_string()));
-    #[cfg(test)]
-    if replay::hit(id, enabled) {
-        return true;
-    }
-    let ir = egui::Rect::from_center_size(
-        egui::pos2(r.rect.left() + GUTTER / 2.0, r.rect.center().y),
-        egui::vec2(16.0, 16.0),
-    );
-    let color = if enabled {
-        Tokens::icon()
-    } else {
-        crate::theme::Tokens::menu_text_off()
-    };
-    pic(ui.painter(), ir, color);
-    row_clicked(ui, &r, id)
-}
-
-/// A menu item with a ready label and a picture (a texture) in the
-/// gutter, greyed with the row when it cannot run.
-fn item_picture(
-    ui: &mut Ui,
-    label: &str,
-    shortcut: &str,
-    enabled: bool,
-    picture: Option<egui::TextureId>,
-) -> bool {
-    if invoke::active() {
-        return invoke::hit(label, shortcut, enabled);
-    }
-    if !crate::ui::context_menu_filter::show_item(ui, label) {
-        return false;
-    }
-    let shortcut = invoke::shown_shortcut(label, shortcut);
-    let (r, _) = menu_row(ui, label, &shortcut, enabled, Mark::None);
-    row_properties(ui, &r, label, enabled);
-    #[cfg(test)]
-    if replay::hit(label, enabled) {
-        return true;
-    }
-    if let Some(tex) = picture {
-        let ir = egui::Rect::from_center_size(
-            egui::pos2(r.rect.left() + GUTTER / 2.0, r.rect.center().y),
-            egui::vec2(16.0, 16.0),
-        );
-        let tint = if enabled {
-            egui::Color32::WHITE
-        } else {
-            egui::Color32::from_white_alpha(70)
-        };
-        ui.painter().image(
-            tex,
-            ir,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
-    }
-    enabled && row_clicked(ui, &r, label)
-}
-
 /// Toolbar icon for a menu item, when it has one.
 fn menu_icon(key: &str) -> Option<crate::ui::icons::Action> {
     use crate::ui::icons::Action;
@@ -1042,8 +949,6 @@ fn menu_pic(key: &str) -> Option<crate::ui::propbar::Pic> {
         "menu.object.mirror_v" => Pic::MirrorV,
         "menu.object.align_distribute_docker" => Pic::AlignDistribute,
         "menu.object.convert_to_bitmap" => Pic::ConvertToBitmap,
-        "menu.object.copy_envelope_from" => Pic::EnvelopeCopy,
-        "menu.effects.envelope" => Pic::EnvelopeUnconstrained,
         "menu.object.shaping_docker" => Pic::Weld,
         "menu.text.tabs" => Pic::Tabs,
         "menu.text.columns" => Pic::Columns,
@@ -1060,7 +965,7 @@ fn menu_pic(key: &str) -> Option<crate::ui::propbar::Pic> {
         "menu.text.encode" => Pic::Encode,
         "menu.bitmaps.convert_to_bitmap" => Pic::ConvertToBitmap,
         "menu.bitmaps.straighten_image" => Pic::StraightenImage,
-        "menu.bitmaps.edit_bitmap" | "menu.bitmaps.edit_bitmap_with" | "menu.tools.image_editor" => {
+        "menu.bitmaps.edit_bitmap" | "menu.bitmaps.edit_bitmap_with" => {
             Pic::EditBitmap
         }
         "menu.bitmaps.crop_bitmap" => Pic::CropBitmap,
@@ -1735,7 +1640,7 @@ pub(crate) mod invoke {
 /// View, Object, Text (with Table as a submenu), Image, Effects, Page,
 /// Tools, Window, Help. The keys keep their historical names (`layout`
 /// for Page, `bitmaps` for Image) so saved shortcuts keep working.
-pub(crate) fn all_menus() -> [(&'static str, fn(&mut App, &mut Ui)); 11] {
+pub(crate) fn all_menus() -> [(&'static str, fn(&mut App, &mut Ui)); 10] {
     [
         ("menu.file", file_menu),
         ("menu.edit", edit_menu),
@@ -1743,7 +1648,6 @@ pub(crate) fn all_menus() -> [(&'static str, fn(&mut App, &mut Ui)); 11] {
         ("menu.object", object_menu),
         ("menu.text", text_menu),
         ("menu.bitmaps", bitmaps_menu),
-        ("menu.effects", effects_menu),
         ("menu.layout", layout_menu),
         ("menu.tools", tools_menu),
         ("menu.window", window_menu),
@@ -2011,39 +1915,10 @@ mod tests {
     }
 
     #[test]
-    fn select_same_opens_from_edit_menu_and_restores_its_panel_layout() {
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        let id = app
-            .new_shape(ShapeKind::Rect {
-                rect: Rect::new(10.0, 10.0, 30.0, 30.0),
-                radius: 0.0,
-                corners: None,
-            })
-            .expect("reference rectangle");
-        app.select(vec![id]);
-        let mut ran = false;
-        run_frame(&ctx, |ui| {
-            let _guard = invoke::Guard;
-            invoke::start_trigger("docker.select_same");
-            edit_menu(&mut app, ui);
-            ran = invoke::finish().1;
-        });
-        assert!(ran);
-        assert_eq!(app.selection, vec![id]);
-        assert!(app.docker_shown(DockerTab::SelectSame));
-        let layout = app.docker_setup();
-        app.close_docker(DockerTab::SelectSame);
-        app.set_docker_setup(&layout);
-        assert!(app.docker_shown(DockerTab::SelectSame));
-    }
-
-    #[test]
     fn the_panels_menu_lists_every_panel_once() {
         let mut listed: Vec<DockerTab> = DockerTab::MENU_GROUPS
             .iter()
             .flat_map(|g| g.iter().copied())
-            .chain(DockerTab::EFFECTS_MENU)
             .collect();
         assert_eq!(listed.len(), DockerTab::ALL.len());
         listed.dedup();
@@ -2192,7 +2067,6 @@ mod tests {
                 "menu.object",
                 "menu.text",
                 "menu.bitmaps",
-                "menu.effects",
                 "menu.layout",
                 "menu.tools",
                 "menu.window",
@@ -2203,8 +2077,8 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "File", "Edit", "View", "Object", "Text", "Image", "Effects", "Page", "Tools",
-                "Window", "Help",
+                "File", "Edit", "View", "Object", "Text", "Image", "Page", "Tools", "Window",
+                "Help",
             ]
         );
         for key in MENUS_WITHOUT_DRAWING {
@@ -2671,7 +2545,7 @@ mod tests {
         for tab in [DockerTab::Hints, DockerTab::Properties, DockerTab::Objects] {
             assert!(effect_docker_open(&app, tab), "{tab:?}");
         }
-        assert!(!effect_docker_open(&app, DockerTab::Blend));
+        assert!(!effect_docker_open(&app, DockerTab::Text));
         app.open_docker(DockerTab::Hints);
         assert_eq!(app.docker_tab, DockerTab::Hints);
         assert!(effect_docker_open(&app, DockerTab::Objects));
@@ -2740,7 +2614,6 @@ mod tests {
         for (key, want) in [
             ("menu.object.convert_to_curves", ["menu.object", "menu.object.convert"]),
             ("menu.object.add_guidelines", ["menu.object", "menu.object.convert"]),
-            ("menu.object.clear_effect", ["menu.object", "menu.object.effect_group"]),
             (
                 "menu.object.transparency_remove",
                 ["menu.object", "menu.object.transparency_group"],
@@ -2769,31 +2642,19 @@ mod tests {
         // Mask Outside Page stays on the View menu itself.
         assert_eq!(path("menu.view.mask_outside_page"), ["menu.view"]);
         // The commands left on each menu itself (its submenus aside).
-        for (menu, most) in [("menu.effects", 20), ("menu.object", 12), ("menu.file", 20)] {
+        for (menu, most) in [("menu.object", 12), ("menu.file", 20)] {
             let n = entries.iter().filter(|e| e.path == [menu]).count();
             assert!(n <= most, "{menu}: {n} commands on the menu itself");
         }
     }
 
-    /// The Effects menu: Flatten Effects, the bitmap groups, then the
-    /// effect panels, checked while open; Object > Create holds Arrowhead
-    /// and Pattern Fill, which asks for the pattern's type.
     #[test]
-    fn effects_menu_checks_the_open_effect_panels() {
+    fn object_create_table_and_pattern_commands() {
         let ctx = crate::theme::ui_context();
         let mut app = mixed_app();
         let mut entries = Vec::new();
         run_frame(&ctx, |ui| entries = commands(&mut app, ui.ctx()));
         let find = |key: &str| entries.iter().find(|e| e.key == key).cloned();
-        assert_eq!(
-            find("menu.effects.flatten").expect("flatten").path,
-            ["menu.effects"]
-        );
-        assert!(find("menu.effects.picker").is_none_or(|e| e.path == ["menu.window"]));
-        assert_eq!(
-            find("menu.effects.contour").expect("contour").shortcut,
-            "Ctrl+F9"
-        );
         let create: Vec<String> = entries
             .iter()
             .filter(|e| e.path == ["menu.object", "menu.object.create"])
@@ -2815,15 +2676,7 @@ mod tests {
             find("menu.table.create_new_table").expect("table").path,
             ["menu.text", "menu.table"]
         );
-        // The panels: checked while their tab is in the shown column.
-        app.show_dockers = false;
-        assert!(!effect_docker_open(&app, DockerTab::Blend));
         let mut ran = false;
-        run_frame(&ctx, |ui| {
-            ran = run_command(&mut app, ui.ctx(), "menu.effects.blend")
-        });
-        assert!(ran && app.show_dockers && app.docker_tab == DockerTab::Blend);
-        assert!(effect_docker_open(&app, DockerTab::Blend));
         // Pattern Fill opens its dialog.
         let id = app.doc().pages[0]
             .layers
@@ -3507,10 +3360,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
     // instead of opening a menu; while Options waits for a shortcut's keys
     // no menu opens either.
     let capturing = app.shortcut_editor.capture.is_some();
-    // Alt+E edits the selected object's symmetry (Object > Symmetry,
-    // run before the menu bar is drawn, so also while it is edited);
-    // with no symmetry selected it opens the Edit menu (#2881).
-    let symmetry_e = app.selected_symmetry().is_some();
     let user_alt_keys: Vec<egui::Key> = app
         .settings
         .shortcuts
@@ -3529,7 +3378,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         capturing
             || dialog_open
             || (guides_keys && (c == 'a' || c == 'm'))
-            || (symmetry_e && c == 'e')
             || access::key_of(c).is_some_and(|k| user_alt_keys.contains(&k))
     };
     egui::MenuBar::new()
@@ -3789,15 +3637,6 @@ fn file_menu(app: &mut App, ui: &mut Ui) {
     if item(ui, "menu.file.open", "Ctrl+O", true) {
         app.open_dialog();
     }
-    // A picture of its own, in the image editor.
-    sub(ui, "menu.file.image_editor", |ui| {
-        if item(ui, "menu.file.new_bitmap", "", true) {
-            crate::ui::pixel_lotc::open_new_bitmap(app);
-        }
-        if item(ui, "menu.file.open_image_editor", "", true) {
-            app.open_image_in_editor_dialog();
-        }
-    });
     let recent = app.settings.recent_files.clone();
     sub(ui, "menu.file.open_recent", |ui| {
         if recent.is_empty() {
@@ -3987,9 +3826,8 @@ fn edit_menu(app: &mut App, ui: &mut Ui) {
     // N stays Clone's key, as it always was (#5090): no row above takes it.
     access::reserve(&['n']);
     let has = !app.selection.is_empty();
-    // A selection command (#2002) or the drawing's last step.
-    let undo_label = app.undo_label();
-    let redo_label = app.redo_label();
+    let undo_label = app.engine.undo_label().map(str::to_string);
+    let redo_label = app.engine.redo_label().map(str::to_string);
     let can_redo = redo_label.is_some();
     let undo = undo_label
         .as_ref()
@@ -4033,14 +3871,6 @@ fn edit_menu(app: &mut App, ui: &mut Ui) {
     ) {
         app.repeat_last();
     }
-    sub(ui, "menu.edit.repeat_on_similar", |ui| {
-        let can = app.last_repeatable().is_some();
-        for how in crate::select_similar::Similar::ALL {
-            if item(ui, how.repeat_key(), "", can) {
-                app.repeat_on_similar(how);
-            }
-        }
-    });
     sep(ui);
     // Guidelines selected (no objects) are cut and copied too.
     let guides_picked = !app.selected_guides.is_empty();
@@ -4132,27 +3962,6 @@ fn edit_menu(app: &mut App, ui: &mut Ui) {
             app.select_all_nodes();
         }
     });
-    // Selection commands, each one undo step (#2002).
-    if item(
-        ui,
-        "menu.edit.invert_selection",
-        "Ctrl+Shift+I",
-        app.has_document(),
-    ) {
-        app.invert_selection();
-    }
-    sub(ui, "menu.edit.select_similar", |ui| {
-        for how in crate::select_similar::Similar::ALL {
-            if item(ui, how.key(), "", has) {
-                app.select_similar(how);
-            }
-        }
-        crate::select_similar::tolerance_row(ui, &mut app.settings.similar_tolerance);
-    });
-    if item(ui, "docker.select_same", "", app.has_document()) {
-        app.open_docker(DockerTab::SelectSame);
-    }
-    sep(ui);
     if item(ui, "menu.edit.find_and_replace", "Ctrl+F", true) {
         app.show_dockers = true;
         app.docker_tab = DockerTab::FindReplace;
@@ -4212,14 +4021,6 @@ fn view_menu(app: &mut App, ui: &mut Ui) {
     if item(ui, "menu.view.multipage_pages", "", app.has_document()) {
         app.dialog = app.multipage_pages_dialog();
     }
-    if check(
-        ui,
-        "menu.view.draw_in_perspective",
-        "",
-        app.perspective.is_some(),
-    ) {
-        app.toggle_perspective_drawing();
-    }
     sep(ui);
     if item(ui, "menu.view.zoom_in", "Ctrl++", true) {
         app.zoom_step(true);
@@ -4251,16 +4052,6 @@ fn view_menu(app: &mut App, ui: &mut Ui) {
         if item(ui, "menu.view.zoom_to_page_height", "", true) {
             app.zoom_to_page_height();
         }
-    }
-    // The key held shows the Navigator while it is down (`view_navigator`);
-    // the menu row opens it until a click.
-    if item(
-        ui,
-        crate::ui::NAVIGATOR_KEY,
-        crate::ui::NAVIGATOR_DEFAULT_KEYS,
-        app.has_document(),
-    ) {
-        app.navigator_pinned = !app.navigator_pinned;
     }
     sep(ui);
     if check(ui, "menu.view.proof_colors", "", app.proof_colors) {
@@ -4915,35 +4706,6 @@ fn object_menu(app: &mut App, ui: &mut Ui) {
             app.set_opacity_masks(true, !inverted);
         }
     });
-    sub(ui, "menu.object.symmetry", |ui| {
-        let has_sym = app.selected_symmetry().is_some();
-        let editing = app.symmetry_edit.is_some();
-        if item(
-            ui,
-            "menu.object.symmetry_create",
-            "Alt+S",
-            !has_sym && !editing,
-        ) {
-            app.create_symmetry();
-        }
-        if item(
-            ui,
-            "menu.object.symmetry_edit",
-            "Alt+E",
-            has_sym && !editing,
-        ) {
-            app.edit_symmetry();
-        }
-        if item(ui, "menu.object.symmetry_finish", "Alt+Shift+E", editing) {
-            app.finish_symmetry_edit();
-        }
-        if item(ui, "menu.object.symmetry_remove", "Alt+Shift+S", has_sym) {
-            app.remove_symmetry();
-        }
-        if item(ui, "menu.object.symmetry_break", "Alt+X", has_sym) {
-            app.break_symmetry_link();
-        }
-    });
     sub(ui, "menu.object.symbol", |ui| {
         let has_symbols = !app.doc().symbols.is_empty();
         let has_instance = app
@@ -5050,49 +4812,6 @@ fn object_menu(app: &mut App, ui: &mut Ui) {
         app.clear_transformations();
     }
     sep(ui);
-    // Copying, cloning and clearing effects, in one submenu (#4565).
-    sub(ui, "menu.object.effect_group", |ui| {
-        sub(ui, "menu.object.copy_effect", |ui| {
-            use crate::copy_effect::CopyKind;
-            for kind in [CopyKind::Shadow, CopyKind::Transparency] {
-                if item(ui, kind.key(), "", has) {
-                    app.pending_copy_effect = Some(kind);
-                    app.status = tr("status.click_source_object");
-                }
-            }
-            if item(ui, "menu.object.copy_envelope_from", "", has) {
-                app.start_copy_envelope();
-            }
-            // The top object's outline as the others' envelope.
-            if item(
-                ui,
-                "menu.object.envelope_from_top",
-                "",
-                app.selection.len() >= 2,
-            ) {
-                app.envelope_from_top_object();
-            }
-            for kind in CopyKind::LIVE {
-                if item(ui, kind.key(), "", has) {
-                    app.pending_copy_effect = Some(kind);
-                    app.status = tr("status.click_source_object");
-                }
-            }
-        });
-        sub(ui, "menu.object.clone_effect", |ui| {
-            if item(ui, "menu.object.clone_shadow_from", "", has) {
-                app.pending_clone_effect = Some(crate::app::EffectKind::Shadow);
-                app.status = tr("status.click_source_object");
-            }
-            if item(ui, "menu.object.clone_transparency_from", "", has) {
-                app.pending_clone_effect = Some(crate::app::EffectKind::Transparency);
-                app.status = tr("status.click_source_object");
-            }
-        });
-        if item(ui, "menu.object.clear_effect", "", has) {
-            app.clear_effects();
-        }
-    });
     // The transparency commands, in one submenu (#4565).
     sub(ui, "menu.object.transparency_group", |ui| {
         // Commands a shortcut can be given to (#3622).
@@ -5389,9 +5108,6 @@ fn object_menu(app: &mut App, ui: &mut Ui) {
     {
         app.break_apart_keep_holes();
     }
-    if item(ui, "menu.object.add_perspective", "", has) {
-        app.add_perspective();
-    }
     sep(ui);
     // What the selection can be turned into, in one submenu (#4565).
     sub(ui, "menu.object.convert", |ui| {
@@ -5537,113 +5253,6 @@ fn object_menu(app: &mut App, ui: &mut Ui) {
     }
 }
 
-fn effects_menu(app: &mut App, ui: &mut Ui) {
-    let has = !app.selection.is_empty();
-    let has_bitmap = app
-        .selected_shapes()
-        .iter()
-        .any(|s| matches!(s.kind, ShapeKind::Bitmap { .. }));
-    if item(ui, "menu.effects.flatten", "", has) {
-        app.flatten_effects();
-    }
-    // The selected picture's effects on every picture of the drawing
-    // (#1551).
-    if item(
-        ui,
-        "menu.effects.all_pages",
-        "",
-        app.doc().pages.len() > 1 && app.can_apply_effects_to_all_pages(),
-    ) {
-        app.apply_effects_to_all_pages();
-    }
-    // Shapes joined live into one outline with rounded necks.
-    let can_merge = app.selection.len() >= 2
-        || app
-            .selected_shapes()
-            .first()
-            .is_some_and(|s| app.selection.len() == 1 && matches!(s.kind, ShapeKind::Group { .. }));
-    if item(ui, "menu.effects.merge_shapes", "", can_merge) {
-        app.merge_shapes();
-    }
-    // A pattern laid along a path and bent with it, live (#4586).
-    if item(
-        ui,
-        "menu.effects.path_pattern",
-        "",
-        app.selected_path_pattern().is_some() || app.path_pattern_roles().is_some(),
-    ) {
-        if app.selected_path_pattern().is_some() {
-            app.open_docker(crate::app::DockerTab::PathPattern);
-        } else {
-            app.apply_path_pattern();
-        }
-    }
-    // Pins stuck in the selection and dragged bend it, pictures too
-    // (#4804).
-    if item(ui, "menu.effects.bend_pins", "", has) {
-        app.open_pins_dialog();
-    }
-    sep(ui);
-    // Bitmap effect groups, one submenu for all of them so the menu
-    // stays short (#4565).
-    sub(ui, "menu.effects.bitmap_effects", |ui| {
-        for (key, group) in crate::fx::groups() {
-            sub(ui, key, |ui| {
-                for fx in group.iter() {
-                    let shortcut = match fx.id {
-                        "brightness_contrast_intensity" => "Ctrl+B",
-                        "color_balance" => "Ctrl+Shift+B",
-                        "hue_saturation_lightness" => "Ctrl+Shift+U",
-                        _ => "",
-                    };
-                    // Effects with settings open a dialog, marked "...".
-                    let dots = if fx.params.is_empty() && fx.id != "tone_curve" {
-                        ""
-                    } else {
-                        "..."
-                    };
-                    let label = format!("{}{dots}", tr(&format!("fx.{}", fx.id)));
-                    // The row's picture is the effect itself, on a small
-                    // landscape (made once, when the menu first shows it).
-                    let picture = if invoke::active() {
-                        None
-                    } else {
-                        crate::ui::fx_icons::texture(ui.ctx(), fx.id)
-                    };
-                    // Bitmaps and vector objects alike (a vector object is
-                    // drawn as the picture its effects make of it).
-                    if item_picture(ui, &label, shortcut, has_bitmap || has, picture) {
-                        crate::ui::effect_dialog::choose_effect(app, fx.id);
-                    }
-                }
-            });
-        }
-    });
-    sep(ui);
-    // The effect panels: each opens its docker, checked while its tab is
-    // in the docker column.
-    for (key, shortcut, tab) in [
-        ("menu.effects.layer_effects", "", DockerTab::Effects),
-        ("menu.effects.brush_strokes", "", DockerTab::BrushStrokes),
-        ("menu.effects.bevel", "", DockerTab::Bevel),
-        ("menu.effects.blend", "", DockerTab::Blend),
-        ("menu.effects.contour", "Ctrl+F9", DockerTab::Contour),
-        ("menu.effects.envelope", "Ctrl+F7", DockerTab::Envelope),
-        ("menu.effects.extrude", "", DockerTab::Extrude),
-        ("menu.effects.lens", "Alt+F3", DockerTab::Lens),
-        ("menu.effects.picture_mosaic", "", DockerTab::PictureMosaic),
-        ("menu.effects.vector_mosaic", "", DockerTab::VectorMosaic),
-        ("menu.effects.symbol_scatter", "", DockerTab::SymbolScatter),
-        ("menu.effects.frame_generator", "", DockerTab::FrameGenerator),
-        ("menu.effects.mockup", "", DockerTab::Mockup),
-        ("menu.effects.shape3d", "", DockerTab::Shape3d),
-    ] {
-        if check(ui, key, shortcut, effect_docker_open(app, tab)) {
-            app.open_docker(tab);
-        }
-    }
-}
-
 /// A docker's tab is in an open docker column (in front or behind
 /// another tab), or floating: what the menus check it for (#3663).
 pub(crate) fn effect_docker_open(app: &App, tab: DockerTab) -> bool {
@@ -5691,29 +5300,6 @@ fn bitmaps_menu(app: &mut App, ui: &mut Ui) {
         )
     {
         app.edit_bitmap_with();
-    }
-    // The picture's pixels edited in place, in the drawing window.
-    if item(
-        ui,
-        "menu.bitmaps.edit_inside",
-        "",
-        app.selected_bitmap().is_some() && app.pixel_edit.is_none(),
-    ) {
-        if let Some(id) = app.selected_bitmap() {
-            app.edit_bitmap_inside(id);
-        }
-    }
-    // A crop in perspective (#5439): the picture opens in place with the
-    // Crop tool, its corners free to go anywhere.
-    if item(
-        ui,
-        "menu.bitmaps.perspective_crop",
-        "",
-        app.selected_bitmap().is_some() && app.pixel_edit.is_none(),
-    ) {
-        if let Some(id) = app.selected_bitmap() {
-            app.perspective_crop(id);
-        }
     }
     // Another picture in its place (#2598).
     if item(
@@ -5881,7 +5467,11 @@ fn bitmaps_menu(app: &mut App, ui: &mut Ui) {
         // spread past the edges grow the bitmap first.
         let auto = app.doc().metadata.auto_inflate_bitmaps();
         if check(ui, "menu.bitmaps.inflate_auto", "", auto) {
-            app.set_auto_inflate_bitmaps(!auto);
+            let mut metadata = app.doc().metadata.clone();
+            metadata.no_auto_inflate = auto;
+            if metadata != app.doc().metadata {
+                app.run(tracedraw_core::Command::SetMetadata { metadata });
+            }
         }
         if item(ui, "menu.bitmaps.inflate_manual", "", has_bitmap) {
             app.dialog = Dialog::InflateBitmap(crate::ui::dialogs::InflateState::for_app(app));
@@ -6551,13 +6141,6 @@ fn tools_menu(app: &mut App, ui: &mut Ui) {
     if crate::ui::tracecut::shown(app) && item(ui, "menu.tools.tracecut", "", true) {
         app.open_tracecut();
     }
-    // The image editor on the selected picture (as a double click on it).
-    let picture = app.selected_bitmap();
-    if item(ui, "menu.tools.image_editor", "", picture.is_some()) {
-        if let Some(id) = picture {
-            app.edit_bitmap_inside(id);
-        }
-    }
     if item(ui, "menu.tools.border_and_grommet", "", true) {
         app.dialog = Dialog::BorderGrommet(Default::default());
     }
@@ -6664,15 +6247,6 @@ fn panels_menu(app: &mut App, ui: &mut Ui) {
         }
         for tab in group.iter() {
             row(ui, app, *tab);
-        }
-        // The effect panels follow the text group, as a submenu.
-        if i == 5 {
-            sep(ui);
-            sub(ui, "menu.window.dockers_effects", |ui| {
-                for tab in DockerTab::EFFECTS_MENU {
-                    row(ui, app, tab);
-                }
-            });
         }
     }
 }
@@ -6785,9 +6359,6 @@ fn window_menu(app: &mut App, ui: &mut Ui) {
     }
     if check(ui, "menu.window.layers_only", "", app.settings.objects_layers_only) {
         app.settings.objects_layers_only = !app.settings.objects_layers_only;
-    }
-    if check(ui, "menu.effects.picker", "", app.effect_picker.open) {
-        app.effect_picker.open = !app.effect_picker.open;
     }
     sub(ui, "menu.window.toolbars", |ui| {
         toolbars_list(app, ui);

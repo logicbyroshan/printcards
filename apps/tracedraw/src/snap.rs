@@ -341,6 +341,11 @@ pub struct AlignCache {
 }
 
 impl App {
+    /// Guidelines on the current page.
+    pub fn snap_guides_on_page(&self) -> tracedraw_core::Result<Vec<tracedraw_core::document::Guide>> {
+        self.doc().guides_on_page(self.page)
+    }
+
     /// The snapping radius (Options > Snapping, screen pixels) in mm.
     pub(crate) fn snap_tolerance(&self) -> f64 {
         self.settings.snap.threshold_px.clamp(1.0, 100.0) / self.view.zoom.max(1e-6) as f64

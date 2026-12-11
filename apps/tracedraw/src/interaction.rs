@@ -696,9 +696,6 @@ impl App {
                 _ => (!skip(f.id) && self.shape_hit(&f, p, tol)).then_some(f.id),
             };
         }
-        // Editing a symmetry group: its members are picked, not the
-        // group, and never through a copy.
-        let members = self.symmetry_members_on_page();
         for s in self
             .page_layers()
             .into_iter()
@@ -707,121 +704,28 @@ impl App {
             .flat_map(|l| l.shapes.iter().rev())
             .filter(|s| !s.locked && s.visible && !self.outside_clip_edit(s.id))
         {
-            if let Some((g, inside)) = &members {
-                if s.id == *g {
-                    if let Some(c) = inside
-                        .iter()
-                        .rev()
-                        .find(|c| !skip(c.id) && self.shape_hit(c, p, tol))
-                    {
-                        return Some(c.id);
-                    }
-                    continue;
-                }
-            }
             if skip(s.id) {
                 continue;
             }
             // The cheap reject first, from boxes measured once per change
             // of the drawing (#3559): `shape_hit` starts with the same
-            // ask but works the box out per object per pointer move. Not
-            // while a symmetry group is edited: its members are picked,
-            // and their boxes are not the group's.
-            if members.is_none() {
-                if let Some(b) = self.plain_bounds_cached(s) {
-                    let half = outline_reach(s, s.transform);
-                    if !b.inflate(tol + half, tol + half).contains(p) {
-                        continue;
-                    }
+            // ask but works the box out per object per pointer move.
+            if let Some(b) = self.plain_bounds_cached(s) {
+                let half = outline_reach(s, s.transform);
+                if !b.inflate(tol + half, tol + half).contains(p) {
+                    continue;
                 }
             }
             if self.shape_hit(s, p, tol) {
-                return Some(self.blend_end_under_steps(s, p, tol, &skip).unwrap_or(s.id));
+                return Some(s.id);
             }
         }
         None
     }
 
-    /// A press on the steps of the blend that `s` starts, away from `s`
-    /// itself, over the blend's end object: that end object, as it is
-    /// what shows there. The steps are drawn by the start object above
-    /// the end and a text step is picked anywhere in its box, so the
-    /// steps of a text blend covered nearly all of the end text, and a
-    /// click on it picked the start text (the colour then went to the
-    /// other end, #1739). Elsewhere on the steps the start is picked.
-    /// The end object counts when it is a visible, unlocked object of
-    /// the page, as the objects a click picks.
-    fn blend_end_under_steps(
-        &self,
-        s: &tracedraw_core::Shape,
-        p: Point,
-        tol: f64,
-        skip: &impl Fn(ShapeId) -> bool,
-    ) -> Option<ShapeId> {
-        let end = s.effects.iter().find_map(|e| match e {
-            tracedraw_core::live::Effect::Blend {
-                end_id: Some(end), ..
-            } => Some(*end),
-            _ => None,
-        })?;
-        if skip(end) {
-            return None;
-        }
-        // The start object itself, without its steps, under the press:
-        // it stays the pick.
-        let mut own = s.clone();
-        own.effects
-            .retain(|e| !matches!(e, tracedraw_core::live::Effect::Blend { .. }));
-        if self.shape_hit(&own, p, tol) {
-            return None;
-        }
-        self.page_layers()
-            .into_iter()
-            .filter(|l| l.visible && !l.locked && self.layer_in_reach(l.id))
-            .flat_map(|l| l.shapes.iter())
-            .find(|e| e.id == end)
-            .filter(|e| {
-                !e.locked && e.visible && !self.outside_clip_edit(e.id) && self.shape_hit(e, p, tol)
-            })
-            .map(|e| e.id)
-    }
-
-    /// What a click at `p` picks: the topmost object there, or an object
-    /// whose drop shadow lies at `p` over whatever is beneath it (a
-    /// shadow draws above the objects under its own), so a shadow is
-    /// picked for editing with its object (#935). An object that casts a
-    /// drop shadow of its own is never lost to another one's shadow over
-    /// it: a click on it picks it, so picking one shadowed object after
-    /// another never jumps to a neighbour. In focus mode and while a
-    /// symmetry is edited, as [`Self::hit_test`].
+    /// What a click at `p` picks: the topmost object there.
     pub fn pick_at(&self, p: Point) -> Option<ShapeId> {
-        let hit = self.hit_test(p);
-        if self.focus_shape_on_page().is_some() || self.symmetry_edit.is_some() {
-            return hit;
-        }
-        let shadowed = |id: ShapeId| {
-            let top = self.doc().top_level_of(id).unwrap_or(id);
-            self.doc()
-                .find_shape(top)
-                .is_some_and(|s| s.shadow.is_some_and(|sh| sh.opacity > 0.0))
-        };
-        if hit.is_some_and(shadowed) {
-            return hit;
-        }
-        self.page_layers()
-            .into_iter()
-            .rev()
-            .filter(|l| l.visible && !l.locked && self.layer_in_reach(l.id))
-            .flat_map(|l| l.shapes.iter().rev())
-            .filter(|s| !s.locked && s.visible && !self.outside_clip_edit(s.id))
-            .find_map(|s| {
-                if Some(s.id) == hit {
-                    hit
-                } else {
-                    crate::shadow_tool::shadow_covers(s, p).then_some(s.id)
-                }
-            })
-            .or(hit)
+        self.hit_test(p)
     }
 
     /// `s` (in page space) is under `p` within `tol` page units: text,
@@ -840,9 +744,6 @@ impl App {
     /// its box, so a file nesting symbols in themselves cannot recurse
     /// for ever.
     fn shape_hit_in(&self, s: &tracedraw_core::Shape, p: Point, tol: f64, depth: usize) -> bool {
-        if let Some(own) = self.without_edited_symmetry(s) {
-            return self.shape_hit_in(&own, p, tol, depth);
-        }
         // A thick outline is picked anywhere it shows, out to the
         // tolerance beyond its visible edge, not only near its centre
         // line (#1678); a thin one within the tolerance as before.
@@ -1308,67 +1209,6 @@ impl App {
             .any(|id| self.selection.contains(id))
     }
 
-    /// What a Pick click or press at `p` on the top-level object `id`
-    /// selects: `id` and its blend's end object when `id` starts a blend
-    /// and `p` is on the steps between them, away from both objects, so
-    /// the whole blend is selected and dragged as one (#2692); otherwise
-    /// `id` alone, so a click on the start or end object still picks it
-    /// by itself for editing.
-    pub fn whole_blend_at(&self, id: ShapeId, p: Point) -> Vec<ShapeId> {
-        let alone = vec![id];
-        let Some(s) = self
-            .page_layers()
-            .into_iter()
-            .flat_map(|l| l.shapes.iter())
-            .find(|s| s.id == id)
-        else {
-            return alone;
-        };
-        let Some(end) = s.effects.iter().find_map(|e| match e {
-            tracedraw_core::live::Effect::Blend {
-                end_id: Some(end), ..
-            } => Some(*end),
-            _ => None,
-        }) else {
-            return alone;
-        };
-        let tol = self.object_pick_tol();
-        let mut own = s.clone();
-        own.effects
-            .retain(|e| !matches!(e, tracedraw_core::live::Effect::Blend { .. }));
-        if self.shape_hit(&own, p, tol) {
-            return alone;
-        }
-        let end_shape = self
-            .page_layers()
-            .into_iter()
-            .filter(|l| l.visible && !l.locked && self.layer_in_reach(l.id))
-            .flat_map(|l| l.shapes.iter())
-            .find(|e| e.id == end && e.visible && !e.locked)
-            .cloned();
-        match end_shape {
-            Some(e) if !self.shape_hit(&e, p, tol) => vec![id, end],
-            _ => alone,
-        }
-    }
-
-    /// The selection is one blend, its start and end objects and nothing
-    /// else, as a click on its steps selects it (#2692): a click on one
-    /// of the two then picks that object alone for editing.
-    fn selection_is_whole_blend(&self) -> bool {
-        let [x, y] = self.selection[..] else {
-            return false;
-        };
-        let ends = |a: ShapeId, b: ShapeId| {
-            self.doc().find_shape(a).is_some_and(|s| {
-                s.effects.iter().any(|e| {
-                    matches!(e, tracedraw_core::live::Effect::Blend { end_id: Some(end), .. } if *end == b)
-                })
-            })
-        };
-        ends(x, y) || ends(y, x)
-    }
-
     /// What a Pick press at `p` takes: a selected object under `p` (an
     /// object chosen inside a group stays chosen, so a drag moves it alone,
     /// #849), else with `ctrl` the object one group level in, else the
@@ -1377,6 +1217,44 @@ impl App {
     /// [`SELECTION_EDGE_PX`] screen pixels past the pick distance), when
     /// `top`, the object the press hits, is drawn behind it or there is
     /// none (#4167).
+    /// Whether `a` is stacked below `b` in document order.
+    fn stacked_below(&self, a: ShapeId, b: ShapeId) -> bool {
+        fn walk(
+            s: &tracedraw_core::Shape,
+            a: ShapeId,
+            b: ShapeId,
+            n: &mut usize,
+            at: &mut [Option<usize>; 2],
+        ) {
+            if s.id == a {
+                at[0] = Some(*n);
+            }
+            if s.id == b {
+                at[1] = Some(*n);
+            }
+            *n += 1;
+            match &s.kind {
+                ShapeKind::Group { children } => children.iter().for_each(|c| walk(c, a, b, n, at)),
+                ShapeKind::ClipFrame { frame, contents } => {
+                    walk(frame, a, b, n, at);
+                    contents.iter().for_each(|c| walk(c, a, b, n, at));
+                }
+                _ => {}
+            }
+        }
+        let mut n = 0;
+        let mut at = [None, None];
+        for l in self.page_layers() {
+            for s in &l.shapes {
+                walk(s, a, b, &mut n, &mut at);
+            }
+        }
+        match at {
+            [Some(pa), Some(pb)] => pa < pb,
+            _ => false,
+        }
+    }
+
     fn selection_just_beside(&self, p: Point, top: Option<ShapeId>) -> Option<ShapeId> {
         if self.selection.is_empty() {
             return None;
@@ -1470,16 +1348,10 @@ impl App {
         };
         let before = self.selection.clone();
         let mut ids = before.clone();
-        // Editing a symmetry group: its members are taken, not the group.
-        let members = self.symmetry_members_on_page();
         let mut candidates: Vec<tracedraw_core::Shape> = Vec::new();
         // A group in focus (entered with a double click): the box takes
         // the objects inside it, not the whole group (#4600).
-        let focused = if members.is_none() {
-            self.focus_group_members_on_page()
-        } else {
-            None
-        };
+        let focused = self.focus_group_members_on_page();
         if let Some(inside) = &focused {
             candidates.extend(inside.iter().cloned());
         }
@@ -1491,10 +1363,7 @@ impl App {
             .filter(|s| s.visible && !s.locked && !self.outside_clip_edit(s.id))
             .filter(|_| focused.is_none())
         {
-            match &members {
-                Some((g, inside)) if s.id == *g => candidates.extend(inside.iter().cloned()),
-                _ => candidates.push(s.clone()),
-            }
+            candidates.push(s.clone());
         }
         for i in crate::select_region::taken(region, &candidates, touching, &fill_counts) {
             let Some(s) = candidates.get(i) else {
@@ -1623,7 +1492,7 @@ impl App {
     pub fn turned_frame(&self) -> Option<(Affine, Rect)> {
         if !self.settings.handles_turn_with_object
             || self.rotate_mode
-            || !matches!(self.tool, Tool::Pick | Tool::FreeformPick)
+            || self.tool != Tool::Pick
             || self.selection.len() != 1
         {
             return None;
@@ -1761,7 +1630,7 @@ impl App {
     /// rotate and skew handles.
     pub fn center_mark_at(&self, screen: egui::Pos2) -> bool {
         !self.rotate_mode
-            && matches!(self.tool, Tool::Pick | Tool::FreeformPick)
+            && self.tool == Tool::Pick
             && self
                 .selection_bounds()
                 .is_some_and(|b| self.view.to_screen(b.center()).distance(screen) <= PIVOT_PX)
@@ -1774,7 +1643,7 @@ impl App {
     /// of rotation (#933).
     pub(crate) fn grab_turn_point(&self, p: Point) -> Option<Point> {
         use crate::snap_points::SnapMode;
-        if !self.rotate_mode || !matches!(self.tool, Tool::Pick | Tool::FreeformPick) {
+        if !self.rotate_mode || self.tool != Tool::Pick {
             return None;
         }
         let t = self.selection_hover_target(p)?;
@@ -1971,7 +1840,7 @@ impl App {
                 | Drag::Rotate { .. }
                 | Drag::Skew { .. }
                 | Drag::MoveGuide { .. }
-        ) && matches!(self.tool, Tool::Pick | Tool::FreeformPick)
+        ) && self.tool == Tool::Pick
             || (matches!(self.drag, Drag::Scale { .. }) && self.tool.resizes_by_handles())
     }
 
@@ -2085,8 +1954,7 @@ impl App {
     /// A selection box or freehand selection of the Pick tools, or one of
     /// the Shape tool's over nodes, is being dragged.
     pub fn selecting(&self) -> bool {
-        (matches!(self.drag, Drag::Marquee { .. } | Drag::Lasso { .. })
-            && matches!(self.tool, Tool::Pick | Tool::FreeformPick))
+        (matches!(self.drag, Drag::Marquee { .. }) && self.tool == Tool::Pick)
             || matches!(self.drag, Drag::NodeMarquee { .. } | Drag::NodeLasso { .. })
     }
 
@@ -2225,7 +2093,6 @@ impl App {
                 | Drag::Move { .. }
                 | Drag::Scale { .. }
                 | Drag::Marquee { .. }
-                | Drag::Lasso { .. }
                 | Drag::Freehand { .. }
                 | Drag::Node { .. }
                 | Drag::Handle { .. }
@@ -2355,11 +2222,6 @@ impl App {
     }
 
     pub(crate) fn handle_at(&self, screen: egui::Pos2) -> Option<Handle> {
-        // A drop shadow chosen on its own shows its box, not the object's
-        // handles (#2545).
-        if self.picked_shadow().is_some() {
-            return None;
-        }
         let b = self.selection_bounds()?;
         let reach = if self.rotate_mode {
             ROTATE_HANDLE_PX
@@ -2433,16 +2295,6 @@ impl App {
                     .unwrap_or(tracedraw_core::Color::WHITE);
                 crate::ui::color_picker::finish_pick(&response.ctx, Some(c));
             }
-            return;
-        }
-        // A picture edited in place takes the pointer; the middle button
-        // still pans there, as everywhere (#3855).
-        if self.pixel_edit.is_some() {
-            if response.dragged_by(PointerButton::Middle) {
-                self.pan_drag(response.drag_delta(), &response.ctx);
-                return;
-            }
-            self.pixel_edit_input(response, pointer, mods);
             return;
         }
         if self.node_drag_with_right(response) {
@@ -2550,9 +2402,7 @@ impl App {
                 self.end_drag();
             }
             return;
-        } else if matches!(self.tool, Tool::Pick | Tool::FreeformPick)
-            && self.right_drag_input(response, p)
-        {
+        } else if self.tool == Tool::Pick && self.right_drag_input(response, p) {
             // Right-button drags of objects end in the drop menu.
             return;
         }
@@ -2711,7 +2561,7 @@ impl App {
         // A frame's flow tab takes a press with any tool, as with the Pick
         // and Text tools (which look for it themselves, after their
         // handles): its text flows where the next click says (#1986).
-        if !matches!(self.tool, Tool::Pick | Tool::FreeformPick | Tool::Text)
+        if !matches!(self.tool, Tool::Pick | Tool::Text)
             && matches!(self.drag, Drag::None)
             && (response.clicked_by(PointerButton::Primary)
                 || response.drag_started_by(PointerButton::Primary))
@@ -2722,22 +2572,17 @@ impl App {
         // A click with a tool whose click has no job of its own selects;
         // a drag goes on to the tool below.
         if self.tool.click_selects() && response.clicked_by(PointerButton::Primary) {
-            // A click on a slider of the selected blend keeps the blend.
-            if self.tool == Tool::Blend && self.blend_handle_at(p).is_some() {
-                return;
-            }
             self.click_select(p, mods);
             return;
         }
         match self.tool {
-            Tool::Pick | Tool::FreeformPick => self.pick_input(response, p, screen, mods),
+            Tool::Pick => self.pick_input(response, p, screen, mods),
             Tool::Shape => {
-                if !self.envelope_input(response, p) && !self.effect_node_input(response, p) {
+                if !self.effect_node_input(response, p) {
                     self.shape_input(response, p, mods)
                 }
             }
-            Tool::FreeTransform
-            | Tool::AttractRepel
+            Tool::AttractRepel
             | Tool::Smudge
             | Tool::Roughen
             | Tool::VariableOutline
@@ -2752,11 +2597,6 @@ impl App {
             | Tool::RightAngleConnector
             | Tool::RoundedConnector
             | Tool::AnchorEditing
-            | Tool::BlockShadow
-            | Tool::InnerShadow
-            | Tool::Envelope
-            | Tool::Extrude
-            | Tool::Distort
             | Tool::AreaFill
             | Tool::MeshFill
             | Tool::OutlinePen
@@ -2812,7 +2652,6 @@ impl App {
             }
             Tool::InteractiveFill => self.fill_input(response, p, mods),
             Tool::Crop => self.crop_input(response, p),
-            Tool::Contour => self.contour_input(response, p),
             Tool::Knife
             | Tool::Spiral
             | Tool::CommonShapes
@@ -2821,93 +2660,8 @@ impl App {
             | Tool::PainterlyBrush
             | Tool::ParallelDimension
             | Tool::Connector => self.tools2_input(response, p, mods),
-            Tool::Blend | Tool::Smooth | Tool::Smear | Tool::Twirl => {
+            Tool::Smooth | Tool::Smear | Tool::Twirl => {
                 self.effects_input(response, p, mods)
-            }
-            Tool::DropShadow => {
-                let mut first = false;
-                if response.drag_started_by(PointerButton::Primary) {
-                    // The press point, not where the drag was noticed.
-                    let press = response
-                        .ctx
-                        .input(|i| i.pointer.press_origin())
-                        .map(|o| self.view.to_page(o))
-                        .unwrap_or(p);
-                    if let Some(handle) = self.shadow_handle_at(press) {
-                        self.drag = Drag::ShadowHandle {
-                            handle,
-                            grab: Vec2::ZERO,
-                            begun: false,
-                        };
-                    } else if self.shadow_on_line(press) {
-                        // On the line between the handles: the whole
-                        // shadow moves with the pointer.
-                        if let Some((_, sh, b)) = self.selected_shadow() {
-                            self.drag = Drag::ShadowLine {
-                                press,
-                                end: sh.end_point(b),
-                                begun: false,
-                            };
-                        }
-                    } else if let Some(grab) = self.grab_shadow(press) {
-                        // On the shadow itself: it moves with the pointer.
-                        self.drag = Drag::ShadowHandle {
-                            handle: crate::shadow_tool::ShadowHandle::End,
-                            grab,
-                            begun: false,
-                        };
-                    } else if let Some((id, _)) = self.shadow_drag_start(press) {
-                        // On an object or just outside its edge. A press
-                        // on one of several selected objects keeps them
-                        // all: each takes the shadow (#2218).
-                        if !self.selection.contains(&id) {
-                            self.select(vec![id]);
-                        }
-                        self.drag = Drag::Shadow {
-                            shape: id,
-                            start: press,
-                        };
-                        first = true;
-                    }
-                }
-                if response.dragged_by(PointerButton::Primary) {
-                    match self.drag.clone() {
-                        Drag::Shadow { shape, start } => {
-                            self.drag_new_shadow(shape, start, p, first);
-                            self.drag = Drag::Shadow { shape, start };
-                        }
-                        Drag::ShadowHandle {
-                            handle,
-                            grab,
-                            begun,
-                        } => {
-                            self.drag_shadow_handle(handle, p + grab, begun);
-                            self.drag = Drag::ShadowHandle {
-                                handle,
-                                grab,
-                                begun: true,
-                            };
-                        }
-                        Drag::ShadowLine { press, end, begun } => {
-                            self.drag_shadow_line(press, end, p, mods.ctrl || mods.command, begun);
-                            self.drag = Drag::ShadowLine {
-                                press,
-                                end,
-                                begun: true,
-                            };
-                        }
-                        _ => {}
-                    }
-                }
-                if response.clicked_by(PointerButton::Primary) {
-                    if self.shadow_handle_at(p).is_some() || self.shadow_on_line(p) {
-                        return;
-                    }
-                    match self.pick_at(p) {
-                        Some(id) => self.select(vec![id]),
-                        None => self.select(Vec::new()),
-                    }
-                }
             }
             Tool::Transparency => {
                 // The mask's nodes, as the Interactive Fill tool edits a
@@ -3103,16 +2857,8 @@ impl App {
         }
         if response.drag_started_by(PointerButton::Primary) {
             self.drag_copy = false;
-            // Editing a symmetry: its mirror lines move or turn.
-            if self.symmetry_edit.is_some() && self.symmetry_press(p) {
-                return;
-            }
             // A live fit's spacing or turn handle.
             if self.begin_live_fit_handle(p) {
-                return;
-            }
-            // A Grid effect's handles: its gaps and how many cells.
-            if self.grid_press(p) {
                 return;
             }
             // The document grid's axis controls (#4395).
@@ -3198,26 +2944,12 @@ impl App {
             };
             match hit {
                 Some(id) => {
-                    // A drag on the chosen drop shadow, away from its
-                    // object, moves the shadow: its box has no handles
-                    // to resize it, the shadow itself is what moves
-                    // (#2711).
-                    if !mods.shift && self.start_picked_shadow_move(id, p) {
-                        return;
-                    }
                     if mods.shift {
                         if !self.selection.contains(&id) {
                             self.select_add(id);
                         }
                     } else if !self.selection.contains(&id) {
-                        // A press on a blend's steps drags the whole
-                        // blend (#2692).
-                        let whole = if mods.ctrl {
-                            vec![id]
-                        } else {
-                            self.whole_blend_at(id, p)
-                        };
-                        self.select(whole);
+                        self.select(vec![id]);
                     }
                     self.start_move(p);
                 }
@@ -3226,19 +2958,11 @@ impl App {
                         self.select(Vec::new());
                     }
                     self.deselect_guides();
-                    self.drag = if self.tool == Tool::FreeformPick {
-                        Drag::Lasso {
-                            points: vec![p],
-                            touching: mods.alt != self.settings.marquee_touching,
-                            toggle: mods.shift,
-                        }
-                    } else {
-                        Drag::Marquee {
-                            start: p,
-                            current: p,
-                            touching: mods.alt != self.settings.marquee_touching,
-                            toggle: mods.shift,
-                        }
+                    self.drag = Drag::Marquee {
+                        start: p,
+                        current: p,
+                        touching: mods.alt != self.settings.marquee_touching,
+                        toggle: mods.shift,
                     };
                 }
             }
@@ -3261,11 +2985,6 @@ impl App {
         if response.clicked_by(PointerButton::Primary) {
             // A click on the centre of rotation keeps rotate mode.
             if self.handle_at(screen).is_some() || self.pivot_at(screen) {
-                return;
-            }
-            // Editing a symmetry: a click on a mirror line shows or hides
-            // the handles that turn the lines.
-            if self.symmetry_edit.is_some() && self.symmetry_click(p) {
                 return;
             }
             // A click on the centre mark: like a click on the selection.
@@ -3374,29 +3093,13 @@ impl App {
                         self.select_add(id);
                     }
                 }
-                Some(id) if !mods.ctrl && self.hit_test(p) != Some(id) => {
-                    // On the drop shadow, away from the object: the shadow
-                    // alone (#2545).
-                    self.pick_shadow(id);
-                }
                 Some(id) => {
-                    // On a blend's steps: the whole blend (#2692).
-                    let whole = if mods.ctrl {
-                        vec![id]
-                    } else {
-                        self.whole_blend_at(id, p)
-                    };
-                    if self.picked_shadow() == Some(id) {
-                        // The object of the chosen shadow: the object.
-                        self.select(whole);
-                    } else if whole.iter().all(|w| self.selection.contains(w))
-                        && !(whole.len() == 1 && self.selection_is_whole_blend())
-                    {
+                    if self.selection.contains(&id) {
                         // A click on what is selected: toggle the rotate and
                         // skew handles.
                         self.toggle_rotate_mode();
                     } else {
-                        self.select(whole);
+                        self.select(vec![id]);
                     }
                 }
                 None => self.select(Vec::new()),
@@ -3419,13 +3122,6 @@ impl App {
                 if self.fit_frame_to_text(id) {
                     return;
                 }
-            }
-            // A drop shadow (away from its object, or over one it draws
-            // above): the Drop Shadow tool on its object.
-            if let Some(id) = self.pick_at(p).filter(|id| Some(*id) != self.hit_test(p)) {
-                self.select(vec![id]);
-                self.edit_shadow();
-                return;
             }
             // The page border or its shadow: the page size options.
             let on_frame = response
@@ -3462,21 +3158,6 @@ impl App {
                 if self.clip_frame_edit.is_none() && self.open_embedded(top) {
                     return;
                 }
-                // An object with a symmetry (or inside one): editing the
-                // symmetry, as in the reference program.
-                if self.symmetry_edit.is_none() {
-                    let top = self.doc().top_level_of(id).unwrap_or(id);
-                    let has = self.doc().find_shape(top).is_some_and(|s| {
-                        s.effects
-                            .iter()
-                            .any(|e| matches!(e, tracedraw_core::live::Effect::Symmetry { .. }))
-                    });
-                    if has {
-                        self.select(vec![top]);
-                        self.edit_symmetry();
-                        return;
-                    }
-                }
                 // A dimension's label: editing it in place (#644).
                 if self.edit_dimension_label_at(p) {
                     return;
@@ -3490,27 +3171,6 @@ impl App {
                         .is_some_and(|s| matches!(s.kind, ShapeKind::SymbolInstance { .. }))
                 {
                     self.edit_symbol_instance(id);
-                    return;
-                }
-                // A picture: editing its pixels in place.
-                if self.clip_frame_edit.is_none()
-                    && self
-                        .doc()
-                        .find_shape(id)
-                        .is_some_and(|s| matches!(s.kind, ShapeKind::Bitmap { .. }))
-                    && self.edit_bitmap_inside(id)
-                {
-                    return;
-                }
-                // A group bent by an envelope holding a blend: the blend's
-                // options, the group in focus (#3968).
-                if self.edit_bent_blend(id) {
-                    return;
-                }
-                // A blend's steps, or the group of a blend and its path:
-                // the Blend tool on the whole blend, its acceleration
-                // guide showing (#5039).
-                if self.edit_blend_on_double_click(id, p) {
                     return;
                 }
                 // A group or clip frame: into focus mode.
@@ -3568,31 +3228,8 @@ impl App {
     fn pick_drag_to(&mut self, p: Point, mods: Modifiers) {
         // The Windows standard keys (Options > Tools > Pick, #1436).
         let mods = self.pick_mods(mods);
-        if let Drag::ShadowHandle {
-            handle,
-            grab,
-            begun,
-        } = self.drag.clone()
-        {
-            // The chosen drop shadow dragged with the Pick tool (#2711).
-            self.drag_shadow_handle(handle, p + grab, begun);
-            self.drag = Drag::ShadowHandle {
-                handle,
-                grab,
-                begun: true,
-            };
-            return;
-        }
-        if matches!(self.drag, Drag::SymmetryLines { .. }) {
-            self.symmetry_drag_to(p, mods.ctrl || mods.command);
-            return;
-        }
         if matches!(self.drag, Drag::FitPathHandle(_)) {
             self.live_fit_handle_drag_to(p, mods.ctrl || mods.command);
-            return;
-        }
-        if matches!(self.drag, Drag::GridHandle { .. }) {
-            self.grid_drag_to(p);
             return;
         }
         if matches!(self.drag, Drag::GridAxis { .. }) {
@@ -3749,18 +3386,6 @@ impl App {
                 }
                 *current = q;
                 *touching = mods.alt != marquee_touches(&self.settings, *start, q);
-            }
-            Drag::Lasso {
-                points, touching, ..
-            } => {
-                // Ctrl keeps the freehand selection a rectangle.
-                if (mods.ctrl || mods.command) && !points.is_empty() {
-                    let s = points[0];
-                    *points = vec![s, Point::new(p.x, s.y), p, Point::new(s.x, p.y)];
-                } else {
-                    points.push(p);
-                }
-                *touching = mods.alt != self.settings.marquee_touching;
             }
             Drag::Scale {
                 current,
@@ -5082,18 +4707,6 @@ impl App {
                 }
                 self.end_drag_copies();
             }
-            Drag::Connector { from, current, .. } if self.tool == Tool::Blend => {
-                if let Some(to) = self.hit_test_inside(current).filter(|id| *id != from) {
-                    self.selection = vec![from, to];
-                    let (steps, o, c, r) = (
-                        self.blend_steps,
-                        self.blend_accel_objects,
-                        self.blend_accel_colors,
-                        self.blend_rotation,
-                    );
-                    self.blend_selection(steps, o, c, r);
-                }
-            }
             Drag::Connector {
                 from,
                 start,
@@ -5273,8 +4886,6 @@ impl App {
                     // Drawing in perspective: onto the active plane, or
                     // along it (in the move's step).
                     if to_page.is_none() && self.drop_frame.is_none() {
-                        self.perspective_after_move(total);
-                        self.displace_after_move();
                         // A circle text let go on a round object fits it.
                         self.fit_curved_text_to_round();
                     }
@@ -5319,12 +4930,6 @@ impl App {
             }
             Drag::AlongPath { start, current } => self.finish_along_path(start, current),
             Drag::Pivot => {}
-            // A Free Transform drag applied its steps as the pointer
-            // moved (a release off the canvas ends it here): nothing is
-            // left to apply, its undo step is closed (#1342).
-            Drag::Rotate { .. } if self.tool == Tool::FreeTransform => {
-                self.end_free_transform_group();
-            }
             Drag::Scale { .. } | Drag::Rotate { .. } | Drag::Skew { .. } => {
                 if let Some(t) = self.preview_transform_of(&drag) {
                     // A side handle with Alt scales the letters of
@@ -5345,19 +4950,6 @@ impl App {
                     // The facing page's objects in it too (#3488).
                     self.adopt_spread_objects_in(r, touching);
                     self.select_in_region(crate::select_region::Region::Rect(r), touching, toggle);
-                }
-            }
-            Drag::Lasso {
-                points,
-                touching,
-                toggle,
-            } => {
-                if points.len() >= 3 {
-                    self.select_in_region(
-                        crate::select_region::Region::Polygon(&points),
-                        touching,
-                        toggle,
-                    );
                 }
             }
             Drag::Freehand { points } if self.tool == Tool::PainterlyBrush => {
@@ -5483,13 +5075,6 @@ impl App {
             }
             Drag::FountainHandle { .. }
             | Drag::PatternHandle { .. }
-            | Drag::SymmetryLines { .. }
-            | Drag::GridHandle { .. }
-            | Drag::ContourDrag { .. }
-            | Drag::OffsetShadow { .. }
-            | Drag::Shadow { .. }
-            | Drag::ShadowHandle { .. }
-            | Drag::ShadowLine { .. }
             | Drag::FountainLine { .. }
             | Drag::RulerOrigin { .. }
             | Drag::Node { .. }
@@ -5801,7 +5386,7 @@ impl App {
         for (key, mods) in presses {
             let text = crate::shortcuts::format(mods, key);
             if let Some(id) = self.own_shortcut(&text) {
-                if id.starts_with("menu.") && id != crate::ui::NAVIGATOR_KEY {
+                if id.starts_with("menu.") {
                     self.pending_command = Some(id);
                     return true;
                 }
@@ -6016,11 +5601,6 @@ impl App {
             && matches!(self.tool, Tool::Table | Tool::Text | Tool::Shape)
             && self.table_keyboard(ctx)
         {
-            return;
-        }
-        // A picture edited in place has the keys while no field has them.
-        if !dialog_open && !ctx.egui_wants_keyboard_input() && self.pixel_edit.is_some() {
-            self.pixel_edit_keys(ctx);
             return;
         }
         // Command shortcuts the field gave up last frame run now, on
@@ -6302,10 +5882,6 @@ impl App {
             let Some(id) = self.own_shortcut(&text) else {
                 continue;
             };
-            // The Navigator's key works while held (`ui::view_navigator`).
-            if id == crate::ui::NAVIGATOR_KEY {
-                return;
-            }
             if id.starts_with("menu.") {
                 self.pending_command = Some(id);
                 return;
@@ -6395,23 +5971,7 @@ impl App {
         if pressed(Key::S, cmd | Modifiers::SHIFT) {
             self.save_showing_progress(true);
         }
-        if pressed(Key::S, Modifiers::ALT) && self.symmetry_edit.is_none() {
-            self.create_symmetry();
-        }
-        if pressed(Key::E, Modifiers::ALT) {
-            self.edit_symmetry();
-        }
-        if pressed(Key::E, Modifiers::ALT | Modifiers::SHIFT) {
-            self.finish_symmetry_edit();
-        }
-        if pressed(Key::S, Modifiers::ALT | Modifiers::SHIFT) {
-            self.remove_symmetry();
-        }
-        if pressed(Key::X, Modifiers::ALT) && self.selected_symmetry().is_some() {
-            self.break_symmetry_link();
-        }
-        // Docker shortcuts (Ctrl+F9 Contour, Alt+F3 Lens, Alt+Enter
-        // Properties, ...): toggle.
+        // Docker shortcuts (Alt+Enter Properties, ...): toggle.
         for tab in crate::app::DockerTab::ALL {
             let label = tab.shortcut();
             // Transformations opens on a page, below.
@@ -6482,21 +6042,6 @@ impl App {
             self.ungroup_selection();
         }
         // Bitmap adjustments of the Effects menu.
-        if self
-            .selected_rc()
-            .iter()
-            .any(|s| matches!(s.kind, ShapeKind::Bitmap { .. }))
-        {
-            for (key, mods, id) in [
-                (Key::B, cmd, "brightness_contrast_intensity"),
-                (Key::B, cmd | Modifiers::SHIFT, "color_balance"),
-                (Key::U, cmd | Modifiers::SHIFT, "hue_saturation_lightness"),
-            ] {
-                if pressed(key, mods) {
-                    crate::ui::effect_dialog::choose_effect(self, id);
-                }
-            }
-        }
         if pressed(Key::Q, cmd | Modifiers::SHIFT) {
             self.convert_outline_to_object();
         } else if pressed(Key::Q, cmd) {
@@ -6509,7 +6054,7 @@ impl App {
                 self.select_all_guides();
             } else if self.tool == Tool::Shape && !self.selection.is_empty() {
                 self.select_all_nodes();
-            } else if !self.select_all_same_kind() {
+            } else {
                 self.select_all();
             }
         }
@@ -6768,10 +6313,6 @@ impl App {
         if pressed(Key::Quote, cmd) {
             self.show_grid = !self.show_grid;
         }
-        // Edit > Invert Selection (#2201).
-        if pressed(Key::I, cmd | Modifiers::SHIFT) {
-            self.invert_selection();
-        }
         // Text > Bullets On/Off (#3593).
         if pressed(Key::L, cmd | Modifiers::SHIFT) {
             self.toggle_bullets();
@@ -6826,11 +6367,6 @@ impl App {
             {
                 // The chosen colour point goes, while two stay.
                 self.delete_color_point();
-            } else if matches!(self.tool, Tool::Envelope | Tool::Shape)
-                && self.selected_envelope_node().is_some()
-            {
-                // The node goes; a corner stays (the status bar says so).
-                self.delete_selected_envelope_node();
             } else if self.tool == Tool::Shape && self.delete_chosen_segment() {
                 // A segment clicked on went; its nodes stay.
             } else if self.tool == Tool::Shape && !self.node_selection.is_empty() {
@@ -6839,8 +6375,6 @@ impl App {
                 // The width node went, the object stays.
             } else if self.tool == Tool::AnchorEditing && self.delete_selected_anchor() {
                 // The anchor went, the object stays.
-            } else if self.delete_picked_shadow() {
-                // The chosen drop shadow went, its object stays (#2545).
             } else if !self.selected_guides.is_empty() {
                 if !self.delete_selected_guides() {
                     self.status = crate::i18n::tr("status.guideline_locked");
@@ -6889,8 +6423,7 @@ impl App {
         // Pick tool and a selection, + duplicates it in place; otherwise
         // a zoom step about the window's centre.
         let node_keys = self.tool == Tool::Shape && !self.node_selection.is_empty();
-        let pick_selection =
-            matches!(self.tool, Tool::Pick | Tool::FreeformPick) && !self.selection.is_empty();
+        let pick_selection = self.tool == Tool::Pick && !self.selection.is_empty();
         if pressed(Key::Plus, Modifiers::NONE) || pressed(Key::Equals, Modifiers::NONE) {
             if node_keys {
                 self.add_node_midpoints();

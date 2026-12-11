@@ -23,14 +23,6 @@ pub(crate) fn children(scene: &str, parent: &str) -> &'static [&'static str] {
             "menu.bitmaps.trace_logo",
             "menu.bitmaps.trace_high_quality",
         ],
-        ("canvas_object" | "objects_object", "menu.edit.select_similar") => &[
-            "menu.edit.similar_fill",
-            "menu.edit.similar_outline",
-            "menu.edit.similar_text_format",
-            "menu.edit.similar_kind",
-            "menu.edit.similar_size",
-            "menu.edit.similar_look",
-        ],
         ("canvas_object" | "objects_object", "menu.object.order") => &[
             "menu.object.to_front_of_page",
             "menu.object.to_back_of_page",
@@ -274,7 +266,6 @@ pub(crate) fn is_root(scene: &str, key: &str) -> bool {
             "menu.bitmaps.trace",
             "menu.bitmaps.centerline_trace",
             "menu.bitmaps.outline_trace",
-            "menu.edit.select_similar",
             "menu.object.order",
             "context.frame_type",
             "context.internet_links",
@@ -494,14 +485,5 @@ mod tests {
         assert!(is_dynamic_branch("objects_object", "docker.move_to_layer"));
         assert!(!is_dynamic_branch("canvas_object", "docker.move_to_layer"));
         assert!(siblings("objects_object", &["docker.move_to_layer"]).is_empty());
-    }
-
-    #[test]
-    fn the_select_similar_branch_lists_the_real_actions() {
-        let keys = crate::select_similar::Similar::ALL.map(crate::select_similar::Similar::key);
-        for scene in ["canvas_object", "objects_object"] {
-            assert!(siblings(scene, &[]).contains(&"menu.edit.select_similar"));
-            assert_eq!(siblings(scene, &["menu.edit.select_similar"]), keys);
-        }
     }
 }

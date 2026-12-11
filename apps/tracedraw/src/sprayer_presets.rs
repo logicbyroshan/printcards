@@ -50,7 +50,27 @@ fn valid_shape(s: &Shape, depth: usize, remaining: &mut usize) -> bool {
         || s.style.is_some()
         || s.raster_fx.is_some()
         || !s.parked_effects.is_empty()
-        || s.effects.iter().any(|e| !crate::style_presets::portable(e))
+        || s.effects.iter().any(|e| {
+            use tracedraw_core::live::Effect;
+            !matches!(
+                e,
+                Effect::Contour { .. }
+                    | Effect::Bevel { .. }
+                    | Effect::BlockShadow { .. }
+                    | Effect::InnerShadow { .. }
+                    | Effect::OuterShadow { .. }
+                    | Effect::Glow { .. }
+                    | Effect::ColorOverlay { .. }
+                    | Effect::GradientOverlay { .. }
+                    | Effect::GaussianBlur { .. }
+                    | Effect::Halftone { .. }
+                    | Effect::Grain { .. }
+                    | Effect::FillOpacity { .. }
+                    | Effect::BlendIf { .. }
+                    | Effect::Lens(_)
+                    | Effect::Transparency { .. }
+            )
+        })
     {
         return false;
     }

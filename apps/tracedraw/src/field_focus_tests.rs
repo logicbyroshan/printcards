@@ -3,11 +3,30 @@
 //! Ctrl+K, and nothing broke apart.
 use super::*;
 
-/// The rectangle of `setup` with a drop shadow, the bar's width field
-/// clicked and "60" typed in it, not yet entered.
+/// A 50x30 compound curve (two subpaths) from `setup`, the bar's
+/// width field clicked and "60" typed in it, not yet entered.
 fn typed_in_the_width_field() -> (egui::Context, App, ShapeId) {
-    let (ctx, mut app, id) = setup();
-    app.set_shadow(Some(tracedraw_core::Shadow::default()), false);
+    let (ctx, mut app, old_id) = setup();
+    let mut path = tracedraw_core::geometry::BezPath::new();
+    path.move_to((10.0, 10.0));
+    path.line_to((60.0, 10.0));
+    path.line_to((60.0, 40.0));
+    path.line_to((10.0, 40.0));
+    path.close_path();
+    path.move_to((20.0, 15.0));
+    path.line_to((30.0, 15.0));
+    path.line_to((30.0, 25.0));
+    path.line_to((20.0, 25.0));
+    path.close_path();
+    app.engine
+        .run(&tracedraw_core::Command::DeleteShapes {
+            shapes: vec![old_id],
+        })
+        .ok();
+    let id = app
+        .new_shape(ShapeKind::Path { path, closed: true })
+        .expect("compound curve");
+    app.select(vec![id]);
     let texts = texts_drawn(&ctx, &mut app, Vec::new());
     let at = text_at(&texts, "50.0 mm").expect("the width field");
     click_at(&ctx, &mut app, at, Modifiers::NONE);
@@ -43,8 +62,8 @@ fn tap(ctx: &egui::Context, app: &mut App, k: egui::Key, m: Modifiers) {
     frame(ctx, app, Vec::new(), Modifiers::NONE);
 }
 
-fn broken_apart(app: &App, id: ShapeId) -> bool {
-    app.doc().find_shape(id).expect("rect").shadow.is_none() && shape_count(app) == 2
+fn broken_apart(app: &App, _id: ShapeId) -> bool {
+    shape_count(app) == 2
 }
 
 /// Enter takes the value and gives the keyboard back to the drawing:
@@ -129,8 +148,7 @@ fn editing_keys_stay_in_a_bar_field() {
     }
     assert_eq!(app.engine.history_labels().0.len(), steps, "nothing undone");
     assert_eq!(app.selection, selected);
-    assert_eq!(shape_count(&app), 1, "nothing pasted or cut");
-    assert!(app.doc().find_shape(id).expect("rect").shadow.is_some());
+    assert_eq!(shape_count(&app), 1, "nothing pasted, cut, or broken apart");
 }
 
 /// Ctrl+S in the code of the macro editor (Alt+F11) saves the macro, as

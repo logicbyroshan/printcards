@@ -7,7 +7,7 @@ use egui::{ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
-use tracedraw_core::{document::ShapeKind, BitmapEffect, BitmapFxStack, ShapeId};
+use tracedraw_core::{document::ShapeKind, ShapeId};
 
 /// The largest side of the preview copy, pixels.
 pub const THUMB: u32 = 240;
@@ -54,31 +54,20 @@ pub fn selected_bitmap(app: &App) -> Option<(ShapeId, f32, tracedraw_core::Share
     });
     bitmap.or_else(|| {
         let s = shapes.first()?;
-        if let Some(fx) = s.raster_fx.as_ref().filter(|f| !f.png.is_empty()) {
-            let mm = fx.rect.width().abs().max(1e-6);
-            return Some((
-                s.id,
-                (fx.width_px as f64 / (mm / 25.4)) as f32,
-                fx.png.clone(),
-            ));
-        }
-        let (png, w, _, rect) = app.vector_base_cached(s)?;
-        let mm = rect.width().abs().max(1e-6);
-        Some((s.id, (w as f64 / (mm / 25.4)) as f32, png))
+        let fx = s.raster_fx.as_ref().filter(|f| !f.png.is_empty())?;
+        let mm = fx.rect.width().abs().max(1e-6);
+        Some((
+            s.id,
+            (fx.width_px as f64 / (mm / 25.4)) as f32,
+            fx.png.clone(),
+        ))
     })
 }
 
 /// What a preview starts from.
-pub enum Source<'a> {
+pub enum Source {
     /// The first selected bitmap as it shows now.
     Shown,
-    /// A bitmap's original pixels through its visible effects before
-    /// `index`: where the effect being edited starts.
-    Stack {
-        shape: ShapeId,
-        stack: &'a BitmapFxStack,
-        index: usize,
-    },
 }
 
 /// A copy of `img` at most `side` pixels across and its scale.
@@ -119,30 +108,13 @@ pub fn page_flips(t: tracedraw_core::Affine) -> (bool, bool) {
 /// source and size.
 pub fn copy_of(app: &App, ctx: &egui::Context, src: &Source, side: u32) -> Option<Thumb> {
     let cache = egui::Id::new(("bitmap_preview_thumb", side));
-    let (shape, key, png, before): (ShapeId, u64, tracedraw_core::SharedBytes, &[BitmapEffect]) =
-        match src {
-            Source::Shown => {
-                let (id, _, png) = selected_bitmap(app)?;
-                let key = settings_key(&("shown", png.len(), side));
-                (id, key, png, &[])
-            }
-            Source::Stack {
-                shape,
-                stack,
-                index,
-            } => {
-                let before = &stack.effects[..(*index).min(stack.effects.len())];
-                // With no effects before, the same copy as the bitmap
-                // shown: the dialogs' live preview moves between the two
-                // without making it again.
-                let key = if before.is_empty() {
-                    settings_key(&("shown", stack.png.len(), side))
-                } else {
-                    settings_key(&("stack", stack.png.len(), before, side))
-                };
-                (*shape, key, stack.png.clone(), before)
-            }
-        };
+    let (shape, key, png): (ShapeId, u64, tracedraw_core::SharedBytes) = match src {
+        Source::Shown => {
+            let (id, _, png) = selected_bitmap(app)?;
+            let key = settings_key(&("shown", png.len(), side));
+            (id, key, png)
+        }
+    };
     let flips = app
         .doc()
         .find_shape(shape)
@@ -154,9 +126,6 @@ pub fn copy_of(app: &App, ctx: &egui::Context, src: &Source, side: u32) -> Optio
         }
     }
     let (mut small, scale) = shrink(crate::bitmap_fx::decode(&png)?, side);
-    for e in before.iter().filter(|e| e.visible) {
-        small = crate::fx::apply_effect(&small, &crate::fx::scaled(e, scale));
-    }
     // Shown the way round it lies on the page: a mirrored object's
     // picture is made unmirrored and was shown so in the preview (#3983).
     if flips.0 {

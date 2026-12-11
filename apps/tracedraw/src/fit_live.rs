@@ -527,7 +527,7 @@ impl App {
     /// (a handle dragged, a field's arrows held) is one undo step.
     pub fn set_live_fit_settings(&mut self, path: ShapeId, settings: FitPathSettings) {
         let key = (self.engine.revision(), vec![path], LABEL.to_string());
-        if self.engine.undo_label() == Some(LABEL) && self.effect_edit_step.as_ref() == Some(&key) {
+        if self.engine.undo_label() == Some(LABEL) && self.fit_live_step.as_ref() == Some(&key) {
             let _ = self.engine.undo();
         }
         let Some(s) = self.doc().find_shape(path) else {
@@ -547,7 +547,7 @@ impl App {
             return;
         }
         self.refresh_live_fits_now();
-        self.effect_edit_step = Some((self.engine.revision(), vec![path], LABEL.to_string()));
+        self.fit_live_step = Some((self.engine.revision(), vec![path], LABEL.to_string()));
     }
 
     /// Let the objects of the live fit on `path` go: they stay where they
@@ -563,7 +563,7 @@ impl App {
         ) {
             self.status = e.to_string();
         }
-        self.effect_edit_step = None;
+        self.fit_live_step = None;
     }
 
     /// Live fits follow their paths and objects (see the module notes).
@@ -841,7 +841,7 @@ impl App {
         } else {
             return false;
         };
-        self.effect_edit_step = None;
+        self.fit_live_step = None;
         self.drag = Drag::FitPathHandle(Box::new(HandleDrag {
             path: h.path,
             kind,

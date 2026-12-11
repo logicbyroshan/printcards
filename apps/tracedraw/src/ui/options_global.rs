@@ -462,11 +462,6 @@ pub fn warnings_page(app: &mut App, ui: &mut Ui) {
             "options.warn_shelf_remove",
             "options.warn_shelf_remove_tip",
         ));
-    ui.checkbox(&mut w.pixel_flatten, tr("options.warn_pixel_flatten"))
-        .rich_tip(crate::ui::tips::pair(
-            "options.warn_pixel_flatten",
-            "options.warn_pixel_flatten_tip",
-        ));
     // Duotone Photoshop files are told about (#3025, off at first).
     ui.checkbox(&mut w.psd_duotone, tr("options.import_duotone_notice"))
         .rich_tip(crate::ui::tips::pair(

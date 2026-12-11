@@ -4,7 +4,7 @@
 //! its own values for the rest (see `tracedraw_core::patch`).
 
 use crate::app::App;
-use crate::effects_ui::TransparencySettings;
+use crate::ui::transparency_docker::TransparencySettings;
 use tracedraw_core::document::{Shape, ShapeKind};
 use tracedraw_core::geometry::Affine;
 use tracedraw_core::live::{Effect, MergeMode};
@@ -1343,7 +1343,7 @@ mod tests {
 #[cfg(test)]
 mod picture_tests {
     use crate::app::App;
-    use crate::effects_ui::TransparencySettings;
+    use crate::ui::transparency_docker::TransparencySettings;
     use crate::mixed::TransparencyField as F;
     use tracedraw_core::document::ShapeKind;
     use tracedraw_core::geometry::Rect;

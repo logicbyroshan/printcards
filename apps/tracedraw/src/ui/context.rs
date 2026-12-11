@@ -91,7 +91,7 @@ pub fn context_menu(app: &mut App, ui: &mut Ui, response: &Response) {
 
 fn menu_location(app: &App, p: tracedraw_core::Point) -> &'static str {
     let on_guide = app.selection.is_empty()
-        && matches!(app.tool, Tool::Pick | Tool::FreeformPick)
+        && app.tool == Tool::Pick
         && app.guide_at(p).is_some();
     if app.tab_ruler_menu.is_some() {
         "tab_ruler"
@@ -1011,12 +1011,6 @@ fn object_menu_for(app: &mut App, ui: &mut Ui, close: &mut bool, source: Option<
                 app.combine();
             }
         }
-        "context.edit_shadow" => {
-            // A drop shadow: the Drop Shadow tool on it.
-            if app.can_edit_shadow() && ci(ui, close, "context.edit_shadow", "", true) {
-                app.edit_shadow();
-            }
-        }
         "menu.edit.cut" => {
             sep(ui);
             if ci(ui, close, "menu.edit.cut", "Ctrl+X", true) {
@@ -1053,20 +1047,6 @@ fn object_menu_for(app: &mut App, ui: &mut Ui, close: &mut bool, source: Option<
             if ci(ui, close, "menu.object.add_common_shape", "", true) {
                 app.add_selection_as_common_shape();
             }
-        }
-        "menu.edit.select_similar" => {
-            sub(ui, "menu.edit.select_similar", |ui| {
-                use crate::select_similar::Similar;
-                let keys = Similar::ALL.map(Similar::key);
-                for key in crate::ui::context_menu_filter::ordered_keys(&keys).iter().copied() {
-                    if let Some(how) = Similar::ALL.into_iter().find(|how| how.key() == key) {
-                        if ci(ui, close, key, "", true) {
-                            app.select_similar(how);
-                        }
-                    }
-                }
-                crate::select_similar::tolerance_row(ui, &mut app.settings.similar_tolerance);
-            });
         }
         "menu.object.order" => {
             sep(ui);
@@ -1225,12 +1205,6 @@ fn object_menu_for(app: &mut App, ui: &mut Ui, close: &mut bool, source: Option<
                     }
                 }
             });
-        }
-        "menu.object.symmetry_create" => {
-            sep(ui);
-            if ci(ui, close, "menu.object.symmetry_create", "Alt+S", true) {
-                app.create_symmetry();
-            }
         }
         // The selection's layers folded in the Objects panel, from the
         // drawing window (#5800).
@@ -2133,61 +2107,5 @@ mod hidden_canvas_popup_tests {
             .is_none());
         app.settings.context_menus.reset_menu("canvas_page");
         assert!(!egui::Popup::is_id_open(&context, id));
-    }
-}
-
-#[cfg(test)]
-mod select_same_tests {
-    use super::*;
-
-    fn selected_object() -> App {
-        let mut app = App::headless();
-        let id = app
-            .new_shape(ShapeKind::Rect {
-                rect: tracedraw_core::Rect::new(10.0, 10.0, 30.0, 30.0),
-                radius: 0.0,
-                corners: None,
-            })
-            .expect("reference rectangle");
-        app.select(vec![id]);
-        app
-    }
-
-    #[test]
-    fn object_context_does_not_show_select_same() {
-        crate::i18n::with_thread_language("en", || {
-            let ctx = crate::theme::ui_context();
-            let mut app = selected_object();
-            let selection = app.selection.clone();
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1400.0, 900.0),
-                    )),
-                    ..Default::default()
-                },
-                |ui| {
-                    let mut close = false;
-                    object_menu(&mut app, ui, &mut close);
-                    assert!(!close);
-                },
-            );
-            let labels: Vec<_> = output
-                .shapes
-                .iter()
-                .filter_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
-                    _ => None,
-                })
-                .collect();
-            assert!(!labels.is_empty());
-            assert!(!labels
-                .iter()
-                .any(|label| label.contains(&tr("docker.select_same"))));
-            assert_eq!(app.selection, selection);
-            assert!(!app.docker_shown(DockerTab::SelectSame));
-            output.textures_delta.clear();
-        });
     }
 }

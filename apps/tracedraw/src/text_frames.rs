@@ -542,10 +542,10 @@ impl App {
             }
             // A frame's symmetry goes with it, as an object's does in a
             // transform (not the one being edited).
-            if self.symmetry_edit != Some(*id)
-                && s.effect_stack()
-                    .iter()
-                    .any(|(e, _)| matches!(e, tracedraw_core::live::Effect::Symmetry { .. }))
+            if s
+                .effect_stack()
+                .iter()
+                .any(|(e, _)| matches!(e, tracedraw_core::live::Effect::Symmetry { .. }))
             {
                 let mut moved = s.clone();
                 moved.carry_effects(t);

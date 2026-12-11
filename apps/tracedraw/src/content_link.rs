@@ -136,51 +136,6 @@ impl App {
         }
         out
     }
-
-    /// The Blend panel's "Link text content of the ends": the blend's two
-    /// ends when both are text, and whether their content is linked.
-    pub fn blend_text_ends(&self) -> Option<([ShapeId; 2], bool)> {
-        let (start, e) = self.selected_blends().into_iter().next()?;
-        let tracedraw_core::live::Effect::Blend {
-            end_id: Some(end), ..
-        } = e
-        else {
-            return None;
-        };
-        let doc = self.doc();
-        let (a, b) = (doc.find_shape(start)?, doc.find_shape(end)?);
-        if !matches!(a.kind, ShapeKind::Text { .. }) || !matches!(b.kind, ShapeKind::Text { .. }) {
-            return None;
-        }
-        let linked = link_of(a).is_some() && link_of(a) == link_of(b);
-        Some(([start, end], linked))
-    }
-
-    /// Turn the content link of the selected blend's text ends on or off.
-    pub fn set_blend_text_link(&mut self, on: bool) {
-        let Some((ends, linked)) = self.blend_text_ends() else {
-            return;
-        };
-        if on == linked {
-            return;
-        }
-        let cmd = if on {
-            if ends.iter().any(|id| self.is_linked_frame(*id)) {
-                self.status = tr("status.content_link_not_flow");
-                return;
-            }
-            Command::LinkTextContent {
-                shapes: ends.to_vec(),
-            }
-        } else {
-            Command::UnlinkTextContent {
-                shapes: ends.to_vec(),
-            }
-        };
-        if let Err(e) = self.engine.run(&cmd) {
-            self.status = e.to_string();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -299,22 +254,5 @@ mod tests {
         app.finish_text();
         assert_eq!(chars(&app, a), "SALES");
         assert_eq!(chars(&app, b), "SALES");
-    }
-
-    #[test]
-    fn the_blend_panel_links_the_text_ends() {
-        crate::i18n::set_language("en");
-        let mut app = App::headless();
-        let a = text(&mut app, "3D", "Serif", None);
-        let b = text(&mut app, "x", "Sans", None);
-        app.select(vec![a, b]);
-        app.blend_selection(5, 0.0, 0.0, 0.0);
-        app.select(vec![a]);
-        assert_eq!(app.blend_text_ends(), Some(([a, b], false)));
-        app.set_blend_text_link(true);
-        assert_eq!(chars(&app, b), "3D");
-        assert_eq!(app.blend_text_ends(), Some(([a, b], true)));
-        app.set_blend_text_link(false);
-        assert_eq!(app.blend_text_ends(), Some(([a, b], false)));
     }
 }

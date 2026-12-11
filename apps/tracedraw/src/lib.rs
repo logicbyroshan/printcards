@@ -38,8 +38,6 @@ mod bg_subject;
 mod bitmap_file;
 mod bitmap_fx;
 mod bitmap_modes;
-mod blend_link;
-mod blend_tool;
 mod border_grommet;
 mod brushes;
 mod balloons;
@@ -48,7 +46,6 @@ mod captions;
 mod chinese;
 mod canvas;
 mod clipboard;
-mod clone_effect;
 mod color_drop;
 mod color_policy;
 mod combine_files;
@@ -57,9 +54,7 @@ mod comments;
 mod common_shapes;
 mod connectors;
 mod content_link;
-mod contour_tool;
 mod coords;
-mod copy_effect;
 mod copy_props;
 mod corner_widgets;
 mod corners;
@@ -71,7 +66,6 @@ mod describe;
 mod devanagari_join_tests;
 mod dictionary_download;
 mod dimensions;
-mod distort_tool;
 mod doc_stats;
 mod documents;
 mod drag_chatter;
@@ -85,21 +79,13 @@ mod canvas_fx;
 mod rotate_lines;
 mod grid_axis;
 mod grid_geom;
-mod grid_handles;
 mod drag_copies;
 mod drop_menu;
 mod window_drop;
-mod effect_line;
-#[cfg(test)]
-mod effect_line_tests;
-mod effects_ui;
 mod encode;
-mod envelope_edit;
-mod envelope_shapes;
 mod export;
 mod export_assets;
 mod quick_export;
-mod extrude_tool;
 mod eyedropper;
 mod screen_sample;
 mod file_hold;
@@ -126,13 +112,11 @@ mod sprayer_presets;
 mod fit_live;
 mod fit_path;
 mod palette_gen;
-mod path_pattern_app;
 mod focus;
 mod chart;
 mod formula;
 mod math_paste;
 mod upscale_simple;
-mod pins;
 mod symbol_copies;
 mod weave;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -144,7 +128,6 @@ mod frame_stats;
 mod hang_watch;
 mod frame_gen;
 mod frame_type;
-mod fx;
 mod gather_pages;
 mod github;
 #[cfg(not(target_arch = "wasm32"))]
@@ -185,7 +168,6 @@ mod freehand_reshape;
 mod kind_nodes;
 mod knife;
 mod last_style;
-mod lens;
 mod live_fill_pick;
 mod live_guides;
 #[cfg(test)]
@@ -203,7 +185,6 @@ mod color_points;
 mod text_curve;
 mod number_texts;
 mod text_height;
-mod blur_bar;
 mod trace_sketch;
 mod mixed;
 mod math_expr;
@@ -223,7 +204,6 @@ mod new_document;
 mod node_edit;
 mod object_clone;
 mod object_thumbs;
-mod offset_shadow_handle;
 mod ops;
 mod ops2;
 mod opening;
@@ -238,34 +218,12 @@ mod palm;
 mod parallel_lines;
 mod pen;
 mod pen_look;
-mod perspective_draw;
 mod pieces;
 mod cut_tools;
 #[cfg(test)]
 mod pick_drag_tests;
 mod picture_mosaic;
 mod picture_plates;
-mod pixel_actions;
-mod pixel_adjust;
-mod pixel_brush;
-mod pixel_edit;
-mod pixel_edit_app;
-mod pixel_files;
-mod pixel_fill;
-mod pixel_history;
-mod pixel_keep;
-mod pixel_light;
-mod pixel_liquify;
-mod pixel_ops;
-mod pixel_paint;
-mod pixel_panels;
-mod pixel_quad;
-mod pixel_spray;
-mod pixel_style;
-mod pixel_surface;
-mod pixel_text;
-mod pixel_view;
-mod pixel_warp;
 mod placeholder;
 mod plugins;
 mod pmd_open;
@@ -289,19 +247,13 @@ mod script_filters;
 mod scale_known;
 mod table_shapes;
 mod clip_copy;
-mod effect_drag_preview;
 mod scripting;
 mod segment_delete;
 mod select_region;
-mod select_same;
 mod underbase;
 mod quick_cmds;
-mod select_similar;
 mod slices;
 mod settings;
-mod shadow_tool;
-#[cfg(test)]
-mod shadow_split_tests;
 mod shape_builder;
 mod shape_tool;
 #[cfg(test)]
@@ -326,12 +278,9 @@ mod step_merge;
 mod step_repeat;
 mod storage_full;
 mod straighten;
-mod builtin_looks;
-mod style_presets;
 mod styles;
 mod symbol_paste;
 mod separation_view;
-mod symmetry_edit;
 mod system_chars;
 mod system_locale;
 mod system_prefs;
@@ -1473,8 +1422,6 @@ impl eframe::App for Shell {
         soft_keyboard::check::frame(app);
         // Dimensions moved or scaled this frame show their new values.
         app.bake_dimensions();
-        // Bitmap effects on vector objects follow what changed them.
-        app.sync_raster_fx();
         // Connectors follow the objects they join.
         app.refresh_connectors();
         // Callouts follow their text.
@@ -1483,12 +1430,8 @@ impl eframe::App for Shell {
         app.refresh_live_areas();
         // The text fields show the text at the caret of a table cell.
         app.sync_text_bar_from_cell();
-        // Blends follow their end objects.
-        app.refresh_blends();
         // Live fits follow their paths and objects.
         app.refresh_live_fits();
-        // Patterns along paths follow their pattern objects (#4586).
-        app.refresh_path_patterns();
         // Texts set to follow their paths are fitted again (#3571).
         app.refresh_text_follow();
         // Objects of the facing page selected with the current page's go

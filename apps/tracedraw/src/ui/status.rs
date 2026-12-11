@@ -222,9 +222,6 @@ fn object_info_plain(app: &App) -> String {
                     &[("k", &kind), ("v", &length_text(app, s.transform * path.clone()))],
                 );
             }
-            if app.is_effect_clone(s.id) {
-                kind = format!("{kind} ({})", tr("status.effect_clone"));
-            }
             // A symmetry and an object clone say so, and a clone's master
             // how many clones follow it (#2997, #2877).
             kind = crate::ui::dockers::tagged_kind(s, kind);
@@ -446,10 +443,6 @@ fn outline_text(app: &App, stroke: &Option<tracedraw_core::Stroke>) -> String {
 }
 
 pub fn status_bar(app: &mut App, ui: &mut Ui) {
-    if app.pixel_edit.is_some() {
-        crate::ui::pixel_mode::status_bar(app, ui);
-        return;
-    }
     let full = ui.available_rect_before_wrap();
     // The separator between the bar and the drawing window, the colour of
     // the palette lines: over the bar at the bottom of the window, under

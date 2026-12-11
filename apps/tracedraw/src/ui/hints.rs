@@ -109,8 +109,9 @@ impl ObjectKind {
             ObjectKind::Text => &[Tool::Text, Tool::Shape],
             ObjectKind::ParagraphText => &[Tool::Text],
             ObjectKind::Bitmap => &[Tool::Crop, Tool::ColorEyedropper],
-            ObjectKind::Group | ObjectKind::ClipFrame | ObjectKind::Symbol => &[Tool::Pick],
-            ObjectKind::Blend => &[Tool::Blend],
+            ObjectKind::Group | ObjectKind::ClipFrame | ObjectKind::Symbol | ObjectKind::Blend => {
+                &[Tool::Pick]
+            }
             ObjectKind::Dimension => &[
                 Tool::ParallelDimension,
                 Tool::HorizontalVerticalDimension,
@@ -119,8 +120,7 @@ impl ObjectKind {
             ObjectKind::Connector => &[Tool::Connector, Tool::AnchorEditing],
             ObjectKind::Callout => &[Tool::Callout, Tool::Text],
             ObjectKind::Table => &[Tool::Table],
-            ObjectKind::Effect => &[Tool::Contour, Tool::Envelope, Tool::Extrude, Tool::Distort],
-            ObjectKind::Several => &[Tool::Pick, Tool::FreeTransform],
+            ObjectKind::Effect | ObjectKind::Several => &[Tool::Pick],
         }
     }
 
@@ -316,9 +316,9 @@ impl Topic {
                 Tool::ActionLines,
                 Tool::Balloon,
             ],
-            Topic::Select => &[Tool::Pick, Tool::FreeformPick],
-            Topic::MoveScale => &[Tool::Pick, Tool::FreeTransform],
-            Topic::RotateSkew => &[Tool::Pick, Tool::FreeTransform],
+            Topic::Select => &[Tool::Pick],
+            Topic::MoveScale => &[Tool::Pick],
+            Topic::RotateSkew => &[Tool::Pick],
             Topic::ShapeObjects => &[
                 Tool::Shape,
                 Tool::Join,
@@ -334,17 +334,7 @@ impl Topic {
                 Tool::Eraser,
                 Tool::ShapeBuilder,
             ],
-            Topic::Effects => &[
-                Tool::DropShadow,
-                Tool::InnerShadow,
-                Tool::Contour,
-                Tool::Blend,
-                Tool::Distort,
-                Tool::Envelope,
-                Tool::Extrude,
-                Tool::BlockShadow,
-                Tool::Transparency,
-            ],
+            Topic::Effects => &[Tool::Transparency],
             Topic::Outline => &[
                 Tool::VariableOutline,
                 Tool::OutlinePen,
@@ -482,10 +472,7 @@ impl HintsState {
                 }
             }
             Some(k) => {
-                let selects = matches!(
-                    tool,
-                    Tool::Pick | Tool::FreeformPick | Tool::FreeTransform | Tool::Shape
-                );
+                let selects = matches!(tool, Tool::Pick | Tool::Shape);
                 if selects || on_object {
                     self.go(HintPage::Object(k));
                 }
@@ -1113,16 +1100,16 @@ mod tests {
         assert_eq!(h.current(), HintPage::Tool(Tool::Ellipse));
         h.follow_selection(Tool::Ellipse, key(2, &[7]), || Some(ObjectKind::Curve));
         assert_eq!(h.current(), HintPage::Tool(Tool::Ellipse));
-        // An effect tool picks its object first: its page stays.
-        h.follow(Tool::Contour, 0);
-        h.follow_selection(Tool::Contour, key(2, &[9]), || Some(ObjectKind::Rectangle));
-        assert_eq!(h.current(), HintPage::Tool(Tool::Contour));
+        // A transparency tool picks its object first: its page stays.
+        h.follow(Tool::Transparency, 0);
+        h.follow_selection(Tool::Transparency, key(2, &[9]), || Some(ObjectKind::Rectangle));
+        assert_eq!(h.current(), HintPage::Tool(Tool::Transparency));
         // An object page the user opened follows the selection.
         h.go(HintPage::Object(ObjectKind::Rectangle));
-        h.follow_selection(Tool::Contour, key(2, &[7]), || Some(ObjectKind::Curve));
+        h.follow_selection(Tool::Transparency, key(2, &[7]), || Some(ObjectKind::Curve));
         assert_eq!(h.current(), HintPage::Object(ObjectKind::Curve));
-        h.follow_selection(Tool::Contour, key(2, &[]), || None);
-        assert_eq!(h.current(), HintPage::Tool(Tool::Contour));
+        h.follow_selection(Tool::Transparency, key(2, &[]), || None);
+        assert_eq!(h.current(), HintPage::Tool(Tool::Transparency));
     }
 
     #[test]

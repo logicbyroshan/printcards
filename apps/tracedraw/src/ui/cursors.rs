@@ -314,13 +314,6 @@ fn shape_cursor(app: &App, pos: Option<Pos2>) -> ToolCursor {
 /// What the Shape tool's arrow points at: what is being dragged, else
 /// what is under `pos` (screen).
 fn shape_mark(app: &App, pos: Option<Pos2>) -> ShapeMark {
-    if let Some(d) = &app.envelope_drag {
-        return match d.part {
-            crate::envelope_edit::Part::Node(_) => ShapeMark::Node,
-            crate::envelope_edit::Part::Handle { .. } => ShapeMark::Control,
-            crate::envelope_edit::Part::Segment { .. } => ShapeMark::Segment,
-        };
-    }
     match &app.drag {
         Drag::Node { .. } | Drag::NodeMove { .. } | Drag::KindNode { .. } => {
             return ShapeMark::Node
@@ -334,16 +327,6 @@ fn shape_mark(app: &App, pos: Option<Pos2>) -> ShapeMark {
         return ShapeMark::Nothing;
     };
     let p = app.view.to_page(pos);
-    match app.envelope_part_at(p) {
-        Some((_, crate::envelope_edit::Part::Node(_))) => return ShapeMark::Node,
-        Some((_, crate::envelope_edit::Part::Handle { .. })) => return ShapeMark::Control,
-        Some((_, crate::envelope_edit::Part::Segment { .. })) => return ShapeMark::Segment,
-        None => {}
-    }
-    // A segment of an envelope's frame bends when dragged (#1339).
-    if app.envelope_segment_at(p).is_some() {
-        return ShapeMark::Segment;
-    }
     if app.ctrl_handle_at(p).is_some() {
         ShapeMark::Control
     } else if app.node_at(p).is_some()
@@ -405,7 +388,6 @@ pub fn for_tool_with_ctrl(
     // target arrow there too (#5174).
     if app.settings.copy_target_pointer
         && (app.pending_copy_properties
-            || app.pending_copy_effect.is_some()
             || app.pending_copy_fill
             || app.pending_copy_clip)
     {
@@ -414,14 +396,13 @@ pub fn for_tool_with_ctrl(
     // A frame's flow tab takes a press with any tool (#1986); the Pick
     // tool's handles come first, as they do for the press.
     if let Some(at) = pos.filter(|_| !primary_down && matches!(app.drag, Drag::None)) {
-        let handle = (matches!(app.tool, Tool::Pick | Tool::FreeformPick)
-            || app.tool.resizes_by_handles())
+        let handle = (app.tool == Tool::Pick || app.tool.resizes_by_handles())
             && app.handle_at(at).is_some();
         if !handle && app.any_flow_tab_at(at).is_some() {
             return ToolCursor::FlowText;
         }
     }
-    if matches!(app.tool, Tool::Pick | Tool::FreeformPick) {
+    if app.tool == Tool::Pick {
         if let Some(c) = pick_cursor(app, pos) {
             return c;
         }
@@ -483,21 +464,10 @@ pub fn for_tool_with_ctrl(
         // tool's sign (a click starts a new text, a drag a frame).
         Tool::Text if over_text(app, pos) => ToolCursor::IBeam,
         Tool::Text => ToolCursor::Badge(Tool::Text),
-        Tool::Pick | Tool::FreeformPick if app.settings.crosshair_cursor => ToolCursor::Cross,
-        Tool::Pick | Tool::FreeformPick => ToolCursor::System(egui::CursorIcon::Default),
+        Tool::Pick if app.settings.crosshair_cursor => ToolCursor::Cross,
+        Tool::Pick => ToolCursor::System(egui::CursorIcon::Default),
         Tool::Shape => shape_cursor(app, pos),
         Tool::Table => app.table_cursor(pos),
-        // Over an envelope's node, handle or segment: the Shape tool's
-        // arrow.
-        Tool::Envelope
-            if app.envelope_drag.is_some()
-                || pos.is_some_and(|s| {
-                    let p = app.view.to_page(s);
-                    app.envelope_part_at(p).is_some() || app.envelope_segment_at(p).is_some()
-                }) =>
-        {
-            ToolCursor::ShapeArrow(shape_mark(app, pos))
-        }
         // The fill's (or the mask's) handles and its line move.
         Tool::InteractiveFill | Tool::Transparency
             if matches!(
@@ -511,45 +481,6 @@ pub fn for_tool_with_ctrl(
                     || app.fountain_on_line(p)
                     || app.pattern_handle_at(p).is_some()
             }) =>
-        {
-            ToolCursor::System(egui::CursorIcon::Move)
-        }
-        // An effect's control line moves the whole effect.
-        Tool::DropShadow
-            if matches!(app.drag, Drag::ShadowLine { .. })
-                || pos.is_some_and(|s| app.shadow_on_line(app.view.to_page(s))) =>
-        {
-            ToolCursor::System(egui::CursorIcon::Move)
-        }
-        Tool::Extrude
-            if app.extrude_drag.is_some_and(|d| d.line)
-                || pos.is_some_and(|s| app.extrusion_line_at(app.view.to_page(s)).is_some()) =>
-        {
-            ToolCursor::System(egui::CursorIcon::Move)
-        }
-        Tool::Blend
-            if app.blend_handle_drag == Some(crate::blend_tool::BlendHandle::Line)
-                || (app.blend_handle_drag.is_none()
-                    && pos.is_some_and(|s| {
-                        app.blend_handle_at(app.view.to_page(s))
-                            == Some(crate::blend_tool::BlendHandle::Line)
-                    })) =>
-        {
-            ToolCursor::System(egui::CursorIcon::Move)
-        }
-        // A contour handle slides along its line.
-        Tool::Contour
-            if app.contour_handle_drag.is_some()
-                || pos.is_some_and(|s| app.contour_handle_at(app.view.to_page(s)).is_some()) =>
-        {
-            ToolCursor::System(egui::CursorIcon::ResizeHorizontal)
-        }
-        Tool::Distort
-            if app
-                .distort_drag
-                .as_ref()
-                .is_some_and(|d| d.grab == crate::distort_tool::Grab::Line)
-                || pos.is_some_and(|s| app.distortion_line_at(app.view.to_page(s))) =>
         {
             ToolCursor::System(egui::CursorIcon::Move)
         }

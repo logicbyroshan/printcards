@@ -437,14 +437,6 @@ fn shots() -> Vec<(String, Shot, bool)> {
         false,
     ));
     v.push((
-        name("effects/bitmap-effects"),
-        Shot::Dialog(|app| {
-            crate::ui::effect_dialog::choose_effect(app, "gaussian_blur");
-            std::mem::replace(&mut app.dialog, Dialog::None)
-        }),
-        true,
-    ));
-    v.push((
         name("customize/reset-settings"),
         Shot::Dialog(|_| Dialog::ConfirmResetSettings),
         false,

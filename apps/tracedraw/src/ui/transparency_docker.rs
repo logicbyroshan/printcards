@@ -10,7 +10,6 @@
 
 use crate::ui::btn_icons::IconUi;
 use crate::app::App;
-use crate::effects_ui::TransparencySettings;
 use crate::i18n::{tr, trf};
 use crate::mixed::{mask_colors, TransparencyField as F};
 use crate::theme::Tokens;
@@ -18,8 +17,62 @@ use crate::ui::tips::RichTip;
 use egui::{Color32, Rect, Sense, Ui, Vec2};
 use tracedraw_core::document::{Shape, ShapeKind};
 use tracedraw_core::geometry::Rect as GRect;
+use tracedraw_core::live::MergeMode;
 use tracedraw_core::style::{FountainKind, Pattern, PatternTile, Stop, Texture, TextureKind};
 use tracedraw_core::{Color, Fill, ShapeId};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransparencySettings {
+    /// 0 uniform, 1 fountain, 2 pattern, 3 texture.
+    pub kind: u8,
+    pub amount: f64,
+    pub mask: Fill,
+    pub merge: MergeMode,
+    pub target: u8,
+}
+
+impl TransparencySettings {
+    /// Default mask for a transparency kind, at `angle` degrees for fountains.
+    pub fn default_mask(kind: u8, angle: f64) -> Fill {
+        match kind {
+            2 => Fill::Pattern(Pattern::TwoColor {
+                tile: PatternTile::Checker,
+                front: Color::WHITE,
+                back: Color::BLACK,
+                size_mm: 10.0,
+                placement: Default::default(),
+            }),
+            3 => Fill::Texture(Texture {
+                kind: TextureKind::Clouds,
+                color_a: Color::WHITE,
+                color_b: Color::BLACK,
+                scale: 20.0,
+                seed: 1,
+            }),
+            _ => Fill::linear(Color::WHITE, Color::BLACK, angle),
+        }
+    }
+
+    /// Change the kind, resetting the mask to that kind's default.
+    pub fn set_kind(&mut self, kind: u8) {
+        if self.kind != kind {
+            self.kind = kind;
+            self.mask = Self::default_mask(kind, 0.0);
+        }
+    }
+}
+
+impl Default for TransparencySettings {
+    fn default() -> Self {
+        TransparencySettings {
+            kind: 0,
+            amount: 50.0,
+            mask: Fill::linear(Color::WHITE, Color::BLACK, 0.0),
+            merge: MergeMode::Normal,
+            target: 2,
+        }
+    }
+}
 
 /// The transparency types of the docker's type buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

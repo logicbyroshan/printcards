@@ -263,7 +263,6 @@ impl App {
             return;
         }
         self.push_effect(tracedraw_core::live::Effect::Combine { mode }, true);
-        self.open_docker(crate::app::DockerTab::Effects);
     }
 }
 

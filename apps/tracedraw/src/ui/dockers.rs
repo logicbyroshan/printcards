@@ -321,12 +321,6 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui, place: DockerPlace) {
                         for tab in group.iter() {
                             row(ui, app, *tab);
                         }
-                        if i == 5 {
-                            crate::ui::menus::sep(ui);
-                            for tab in DockerTab::EFFECTS_MENU {
-                                row(ui, app, tab);
-                            }
-                        }
                     }
                 })
             });
@@ -981,14 +975,6 @@ fn icons_only(tabs: &[DockerTab], chosen: bool) -> bool {
 /// The small picture above a docker tab's name.
 pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
     match tab {
-        DockerTab::SelectSame => Some(|p, r| {
-            crate::ui::menu_glyphs::draw(
-                p,
-                r,
-                crate::ui::menu_glyphs::Glyph::SelectAll,
-                Tokens::icon(),
-            );
-        }),
         DockerTab::Hints => Some(|p, r| {
             // A pointer with a question mark.
             let s = egui::Stroke::new(1.2, Tokens::icon());
@@ -1052,7 +1038,7 @@ pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
         // glance (#2708): the one its menu row or its tool shows where
         // there is one, else a small drawing of its own.
         DockerTab::Transformations => {
-            Some(|p, r| tool_pic(p, r, crate::tools::Tool::FreeTransform))
+            Some(|p, r| tool_pic(p, r, crate::tools::Tool::Pick))
         }
         DockerTab::Undo => Some(|p, r| action_pic(p, r, crate::ui::icons::Action::Undo)),
         DockerTab::AlignDistribute => Some(|p, r| glyph_pic(p, r, Glyph::AlignLeft)),
@@ -1146,15 +1132,9 @@ pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
                 );
             }
         }),
-        DockerTab::Lens => Some(|p, r| glyph_pic(p, r, Glyph::Lens)),
-        DockerTab::Blend => Some(|p, r| glyph_pic(p, r, Glyph::Blend)),
-        DockerTab::Contour => Some(|p, r| glyph_pic(p, r, Glyph::Contour)),
-        DockerTab::Envelope => Some(|p, r| tool_pic(p, r, crate::tools::Tool::Envelope)),
-        DockerTab::Extrude => Some(|p, r| glyph_pic(p, r, Glyph::Extrude)),
         // The Extrude picture, reused until the panel gets its own (a new
         // picture waits for the maintainer's choice).
         DockerTab::Shape3d => Some(|p, r| glyph_pic(p, r, Glyph::Extrude)),
-        DockerTab::Bevel => Some(|p, r| glyph_pic(p, r, Glyph::Bevel)),
         DockerTab::BrushStrokes => Some(|p, r| glyph_pic(p, r, Glyph::BrushStrokes)),
         DockerTab::BitmapMask => Some(|p, r| tool_pic(p, r, crate::tools::Tool::ColorEyedropper)),
         DockerTab::ObjectData => Some(|p, r| glyph_pic(p, r, Glyph::DocProperties)),
@@ -1227,27 +1207,6 @@ pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
         DockerTab::VectorMosaic | DockerTab::PictureMosaic | DockerTab::SymbolScatter => {
             Some(|p, r| glyph_pic(p, r, Glyph::Mosaic))
         }
-        // A wavy path with small diamonds bent along it (#4586).
-        DockerTab::PathPattern => Some(|p, r| {
-            let c = r.center();
-            let s = egui::Stroke::new(1.1, Tokens::icon());
-            let wave = |x: f32| c + egui::vec2(x, -3.0 * (x / 7.5 * std::f32::consts::PI).sin());
-            let pts: Vec<egui::Pos2> = (0..=16).map(|i| wave(-7.5 + 15.0 * i as f32 / 16.0)).collect();
-            p.add(egui::Shape::line(pts, s));
-            for x in [-5.0f32, 0.0, 5.0] {
-                let q = wave(x);
-                p.add(egui::Shape::convex_polygon(
-                    vec![
-                        q + egui::vec2(0.0, -2.6),
-                        q + egui::vec2(2.0, 0.0),
-                        q + egui::vec2(0.0, 2.6),
-                        q + egui::vec2(-2.0, 0.0),
-                    ],
-                    Tokens::icon(),
-                    egui::Stroke::NONE,
-                ));
-            }
-        }),
         // Five colour stripes side by side: a generated palette (#4564).
         DockerTab::PaletteGenerator => Some(|p, r| {
             let c = r.center();
@@ -1312,23 +1271,9 @@ pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
         }
         DockerTab::Comments => Some(|p, r| tool_pic(p, r, crate::tools::Tool::Callout)),
         DockerTab::AiGenerate => Some(|p, r| glyph_pic(p, r, Glyph::Ai)),
-        DockerTab::Effects => Some(|p, r| letters(p, r, "fx", 12.0)),
         DockerTab::Macros => Some(|p, r| glyph_pic(p, r, Glyph::Record)),
         DockerTab::PrintMerge => Some(|p, r| action_pic(p, r, crate::ui::icons::Action::Print)),
         DockerTab::TraceCut => Some(|p, r| glyph_pic(p, r, Glyph::TraceCut)),
-        DockerTab::PixelLayers
-        | DockerTab::PixelSelection
-        | DockerTab::PixelRetouch
-        | DockerTab::PixelDistort
-        | DockerTab::PixelEffects
-        | DockerTab::PixelImage
-        | DockerTab::PixelHistogram
-        | DockerTab::PixelHints
-        | DockerTab::PixelNavigator
-        | DockerTab::PixelHistory
-        | DockerTab::PixelChannels
-        | DockerTab::PixelColor
-        | DockerTab::PixelInfo => crate::ui::pixel_mode::docker_icon(tab),
         DockerTab::External => None,
     }
 }
@@ -2120,24 +2065,6 @@ fn current_colors_id() -> egui::Id {
     egui::Id::new("fill_editor_current_colors")
 }
 
-/// A drop shadow in a line of the Properties docker: flat or the edge
-/// it stands on, and its opacity.
-pub(crate) fn shadow_summary(sh: &tracedraw_core::Shadow) -> String {
-    use tracedraw_core::shadow::ShadowEdge;
-    let kind = match sh.perspective.map(|p| p.edge) {
-        None => "shadow.flat",
-        Some(ShadowEdge::Bottom) => "shadow.edge_bottom",
-        Some(ShadowEdge::Top) => "shadow.edge_top",
-        Some(ShadowEdge::Left) => "shadow.edge_left",
-        Some(ShadowEdge::Right) => "shadow.edge_right",
-    };
-    let opacity = format!("{:.0}", sh.opacity.clamp(0.0, 1.0) * 100.0);
-    trf(
-        "docker.shadow_summary",
-        &[("kind", &tr(kind)), ("opacity", &opacity)],
-    )
-}
-
 /// The area a closed object covers on the page, mm²: rectangles,
 /// ellipses and pies, polygons and stars, and closed curves, holes taken
 /// out as its fill rule has them; `None` for anything else (open curves,
@@ -2361,10 +2288,6 @@ fn properties(app: &mut App, ui: &mut Ui) {
             SectionIcon::Tool(crate::tools::Tool::Rectangle),
         ));
     }
-    // Bitmap effects: a bitmap's, or a vector object's.
-    sections.push(("effects", "docker.fx", SectionIcon::Effects));
-    // A drop shadow has its row in FX, with its eye and Edit; the
-    // section of its own that showed it a second time is gone (#4676).
     sections.push(("summary", "docker.summary", SectionIcon::Summary));
     // The classic layout shows one section, picked by its tab.
     let classic = app.settings.properties_classic;
@@ -2632,24 +2555,6 @@ fn properties(app: &mut App, ui: &mut Ui) {
                 if let Some(c) = corners {
                     rectangle_section(app, ui, c);
                 }
-            }
-            "effects" => {
-                let id = first.id;
-                // Every effect the object wears, the live ones of its
-                // stack (envelope, contour, extrusion, shadows...) first,
-                // each with its eye and Edit as the bitmap effects
-                // under them (#4231).
-                let shadowed = first.shadow.is_some()
-                    || crate::ui::effects_docker::parked_shadow(&first).is_some();
-                if !first.effect_stack().is_empty() || shadowed {
-                    let shape = first.clone();
-                    crate::ui::effects_docker::stack_rows(app, ui, &shape);
-                    // The drop shadow as a row of its own there (#4454).
-                    crate::ui::effects_docker::shadow_row(app, ui, &shape);
-                    ui.add_space(2.0);
-                }
-                crate::ui::effect_dialog::fx_section(app, ui, id);
-                props_layer_effects(app, ui);
             }
             "character" => {
                 if matches!(first.kind, ShapeKind::Text { .. }) {
@@ -3430,7 +3335,6 @@ fn qr_kind_key(k: tracedraw_core::QrKind) -> &'static str {
 #[derive(Debug, Clone, Copy)]
 enum SectionIcon {
     Tool(crate::tools::Tool),
-    Effects,
     Summary,
     Qr,
 }
@@ -3439,15 +3343,6 @@ impl SectionIcon {
     fn paint(self, painter: &egui::Painter, r: egui::Rect) {
         match self {
             SectionIcon::Tool(t) => crate::ui::icons::draw(painter, r, t, Tokens::icon()),
-            SectionIcon::Effects => {
-                painter.text(
-                    r.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "fx",
-                    egui::FontId::proportional(13.0),
-                    Tokens::icon(),
-                );
-            }
             SectionIcon::Qr => {
                 // Three finder squares and a few pixels.
                 let px = r.width() / 7.0;
@@ -3496,40 +3391,13 @@ fn toggle_section(app: &mut App, id: &str) {
 }
 
 /// Properties > Effects: "Stackable effects here too", off by default,
-/// shows the Effects docker's list of stackable effects (bevel, shadows,
-/// glows, blur...) with their settings under the section's own, so they
-/// can be added without the Effects docker (#4982).
-pub(crate) fn props_layer_effects(app: &mut App, ui: &mut Ui) {
-    let mut here = app.settings.props_layer_effects;
-    if ui
-        .checkbox(&mut here, tr("docker.props_layer_effects"))
-        .rich_tip(crate::ui::tips::keyed("docker.props_layer_effects"))
-        .changed()
-    {
-        app.settings.props_layer_effects = here;
-        app.save_settings();
-    }
-    if here {
-        ui.push_id("props_layer_fx", |ui| {
-            crate::ui::layer_effects::layer_effects(app, ui);
-        });
-    }
-}
-
-/// Where the button of section `id` was drawn last (for tests).
-#[cfg(test)]
-fn section_button_id(id: &str) -> egui::Id {
-    egui::Id::new(("properties_section_button", id.to_string()))
-}
-
 /// Every section the Properties docker can show, whatever is selected.
-const PROPERTIES_SECTIONS: [&str; 8] = [
+const PROPERTIES_SECTIONS: [&str; 7] = [
     "qr",
     "outline",
     "fill",
     "transparency",
     "corners",
-    "effects",
     "character",
     "summary",
 ];
@@ -3596,6 +3464,11 @@ fn group_heading(ui: &mut Ui, key: &str) {
 /// the sections drawn by other modules).
 pub(crate) fn classic_active(ctx: &egui::Context) -> bool {
     classic::active(ctx)
+}
+
+#[cfg(test)]
+fn section_button_id(id: &str) -> egui::Id {
+    egui::Id::new(("properties_section_button", id.to_string()))
 }
 
 /// The width of the label column in the Properties sections: every row
@@ -6627,7 +6500,7 @@ pub(crate) mod tests {
     /// (#2902, #2708).
     #[test]
     fn tabs_keep_their_names_unless_icons_only_is_chosen() {
-        let tabs = [DockerTab::Properties, DockerTab::Objects, DockerTab::Blend];
+        let tabs = [DockerTab::Properties, DockerTab::Objects, DockerTab::Pages];
         assert!(!icons_only(&tabs, false), "names by default");
         assert!(icons_only(&tabs, true), "pictures alone when chosen");
         // The tab in front keeps its name below its picture (#4121).
@@ -6641,7 +6514,7 @@ pub(crate) mod tests {
             DockerTab::Objects,
             DockerTab::Transformations,
             DockerTab::AlignDistribute,
-            DockerTab::Blend,
+            DockerTab::Pages,
         ] {
             if !app.open_dockers.contains(&tab) {
                 app.move_docker(tab, DockerPlace::Right, None);
@@ -6696,7 +6569,7 @@ pub(crate) mod tests {
             DockerTab::Objects,
             DockerTab::Transformations,
             DockerTab::AlignDistribute,
-            DockerTab::Blend,
+            DockerTab::Pages,
             DockerTab::Hints,
         ] {
             if !app.open_dockers.contains(&tab) {
@@ -8372,7 +8245,6 @@ pub(crate) mod tests {
             "fill",
             "transparency",
             "corners",
-            "effects",
             "summary",
         ];
         let open = |app: &App| -> Vec<&'static str> {
@@ -8598,122 +8470,6 @@ pub(crate) mod tests {
         assert_eq!((base, extras), (2, [1, 3, 4]));
         paint_order_step(None, &mut extras, 0, true);
         assert_eq!(extras, [1, 3, 4]);
-    }
-
-    /// #4982: Properties > Effects lists the stackable effects of the
-    /// Effects docker only when its box is ticked; off by default.
-    #[test]
-    fn properties_effects_list_the_stackable_effects_when_asked() {
-        assert!(!crate::settings::Settings::default().props_layer_effects);
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        let id = app
-            .new_shape(ShapeKind::Rect {
-                rect: tracedraw_core::geometry::Rect::new(10.0, 10.0, 60.0, 40.0),
-                radius: 0.0,
-                corners: None,
-            })
-            .expect("rect");
-        app.select(vec![id]);
-        let shown = |app: &mut App| {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(400.0, 2000.0),
-                )),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| props_layer_effects(app, ui));
-            out.textures_delta.clear();
-            fn walk(s: &egui::Shape, texts: &mut Vec<String>) {
-                match s {
-                    egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
-                    egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, texts)),
-                    _ => {}
-                }
-            }
-            let mut texts = Vec::new();
-            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
-            texts
-        };
-        let title = tr("layer_fx.title");
-        let blur = tr(crate::ui::layer_effects::Kind::GaussianBlur.key());
-        let off = shown(&mut app);
-        assert!(off.contains(&tr("docker.props_layer_effects")), "{off:?}");
-        assert!(!off.contains(&title), "off: no list");
-        app.settings.props_layer_effects = true;
-        let on = shown(&mut app);
-        assert!(on.contains(&title) && on.contains(&blur), "{on:?}");
-    }
-
-    /// #5223: with "Effect rows alike" (off at first) the picture
-    /// effects' buttons sit at the right edge as the stack's rows do, and
-    /// the stackable effects' list has an eye and a remove button for
-    /// those the object has and an add button for the others, instead of
-    /// check boxes.
-    #[test]
-    fn effect_rows_alike_line_their_buttons_up_at_the_right() {
-        assert!(!crate::settings::Settings::default().effect_rows_alike);
-        let ctx = crate::theme::ui_context();
-        let mut app = App::headless();
-        let id = app
-            .new_shape(ShapeKind::Rect {
-                rect: tracedraw_core::geometry::Rect::new(10.0, 10.0, 60.0, 40.0),
-                radius: 0.0,
-                corners: None,
-            })
-            .expect("rect");
-        app.select(vec![id]);
-        app.edit_bitmap_effects(id, "Add Effect", |l| l.push(crate::fx::new_effect("gaussian_blur")));
-        app.settings.props_layer_effects = true;
-        // Every text drawn, with where it starts.
-        let drawn = |app: &mut App, fx: bool| {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(400.0, 2000.0),
-                )),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                if fx {
-                    crate::ui::effect_dialog::fx_section(app, ui, id);
-                } else {
-                    props_layer_effects(app, ui);
-                }
-            });
-            out.textures_delta.clear();
-            fn walk(s: &egui::Shape, texts: &mut Vec<(String, f32)>) {
-                match s {
-                    egui::Shape::Text(t) => texts.push((t.galley.text().to_string(), t.pos.x)),
-                    egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, texts)),
-                    _ => {}
-                }
-            }
-            let mut texts = Vec::new();
-            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
-            texts
-        };
-        let remove_x = |texts: &[(String, f32)]| {
-            texts.iter().find(|(t, _)| t == "\u{00D7}").map(|(_, x)| *x).expect("remove button")
-        };
-        let before = remove_x(&drawn(&mut app, true));
-        app.settings.effect_rows_alike = true;
-        let after = remove_x(&drawn(&mut app, true));
-        assert!(after > 300.0 && after > before + 50.0, "{before} -> {after}");
-        // The stackable effects: an add button each, none applied yet.
-        let n = crate::ui::layer_effects::Kind::ALL.len();
-        let count = |texts: &[(String, f32)], s: &str| texts.iter().filter(|(t, _)| t == s).count();
-        let list = drawn(&mut app, false);
-        assert_eq!(count(&list, "+"), n, "{list:?}");
-        assert_eq!(count(&list, "\u{00D7}"), 0);
-        let kind = crate::ui::layer_effects::Kind::GaussianBlur;
-        let start = app.layer_fx_start(kind);
-        app.set_layer_effect_on(kind, true, &start);
-        let list = drawn(&mut app, false);
-        assert_eq!(count(&list, "+"), n - 1, "{list:?}");
-        assert_eq!(count(&list, "\u{00D7}"), 1);
-        assert!(remove_x(&list) > 300.0);
     }
 
     /// The texts the Properties panel draws, with where they start.
@@ -9435,7 +9191,7 @@ mod narrow_panel_tests {
                 .unwrap_or_else(|| panic!("the {id} button"))
         };
         let character = button("character");
-        for other in ["outline", "fill", "transparency", "effects", "summary"] {
+        for other in ["outline", "fill", "transparency", "summary"] {
             assert!(
                 character.left() < button(other).left(),
                 "Character before {other}"

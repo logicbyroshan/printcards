@@ -31,7 +31,6 @@ pub const HIDDEN_MENU_ROWS: &[&str] = &[
     "menu.edit.clone",
     "menu.edit.select_all_guidelines",
     "menu.edit.select_all_nodes",
-    "menu.edit.repeat_on_similar",
     "menu.edit.step_and_repeat",
     // View
     "menu.view.mask_outside_page",
@@ -60,15 +59,11 @@ pub const HIDDEN_MENU_ROWS: &[&str] = &[
     "menu.object.clip_frame_lock",
     "menu.object.clip_frame_opacity_mask",
     "menu.object.clip_frame_invert_mask",
-    "menu.object.symmetry",
     "menu.object.symbol",
     "menu.object.rollover",
     "menu.object.rotate_by_lines",
     "menu.object.transform_each",
     "menu.object.clear_transformations",
-    "menu.object.copy_envelope_from",
-    "menu.object.clone_effect",
-    "menu.object.clone_shadow_from",
     "menu.object.clone_transparency_from",
     "menu.object.transparency_apply",
     "menu.object.fit_objects_to_path",
@@ -84,7 +79,6 @@ pub const HIDDEN_MENU_ROWS: &[&str] = &[
     "menu.object.cut_sectors",
     "menu.object.remove_strays",
     "menu.object.break_apart_keep_holes",
-    "menu.object.add_perspective",
     "menu.object.outline_offset",
     "menu.object.outline_thicker",
     "menu.object.outline_thinner",
@@ -94,13 +88,6 @@ pub const HIDDEN_MENU_ROWS: &[&str] = &[
     "menu.object.add_guidelines",
     "menu.object.overprint",
     "menu.object.object_hinting",
-    // Effects
-    "menu.effects.bend_pins",
-    "menu.effects.all_pages",
-    "menu.effects.picture_mosaic",
-    "menu.effects.vector_mosaic",
-    "menu.effects.symbol_scatter",
-    "menu.effects.frame_generator",
     // Image
     "menu.bitmaps.straighten_image",
     "menu.bitmaps.captions",
@@ -152,7 +139,6 @@ pub const HIDDEN_MENU_ROWS: &[&str] = &[
 /// The tools the Simple interface leaves out of the toolbox (by
 /// `Tool::id`): the specialist drawing, distortion and connector tools.
 pub const HIDDEN_TOOLS: &[&str] = &[
-    "freehand_pick",
     "smear",
     "twirl",
     "attract_repel",
@@ -177,8 +163,6 @@ pub const HIDDEN_TOOLS: &[&str] = &[
     "right_angle_connector",
     "rounded_connector",
     "anchor_editing",
-    "inner_shadow",
-    "block_shadow",
     "attributes_eyedropper",
     "mesh_fill",
 ];

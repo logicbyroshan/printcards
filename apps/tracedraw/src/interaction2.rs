@@ -21,11 +21,7 @@ impl App {
             || self.pending_copy_properties
             || self.pending_shaping.is_some()
             || self.pending_merge_frame
-            || self.pending_copy_effect.is_some()
-            || self.pending_copy_envelope
             || self.pending_copy_fill
-            || self.pending_clone_effect.is_some()
-            || self.pending_blend_path
             || self.pending_text_path
             || self.pending_rotate_lines.is_some()
             || self.pending_palette_sample
@@ -39,11 +35,7 @@ impl App {
             self.pending_copy_properties = false;
             self.pending_shaping = None;
             self.pending_merge_frame = false;
-            self.pending_copy_effect = None;
-            self.pending_copy_envelope = false;
             self.pending_copy_fill = false;
-            self.pending_clone_effect = None;
-            self.pending_blend_path = false;
             self.pending_text_path = false;
             self.pending_rotate_lines = None;
             self.pending_palette_sample = false;
@@ -127,10 +119,6 @@ impl App {
                     None => self.copy_properties_from(t),
                 }
             }
-        } else if let Some(kind) = self.pending_copy_effect.take() {
-            if let Some(t) = target {
-                self.copy_effect_from(t, kind);
-            }
         } else if self.pending_copy_fill {
             self.pending_copy_fill = false;
             if let Some(t) = target {
@@ -147,21 +135,6 @@ impl App {
                     self.copy_fill_from_shape(t, &src);
                 }
             }
-        } else if self.pending_copy_envelope {
-            self.pending_copy_envelope = false;
-            if let Some(t) = target {
-                self.copy_envelope_from(t);
-            }
-        } else if let Some(kind) = self.pending_clone_effect.take() {
-            if let Some(t) = target {
-                self.clone_effect_from(t, kind);
-                return true;
-            }
-        } else if self.pending_blend_path {
-            self.pending_blend_path = false;
-            if let Some(t) = target {
-                self.set_blend_path(t);
-            }
         } else if self.pending_text_path {
             self.pending_text_path = false;
             // The path the preview showed, near the pointer or under it.
@@ -177,7 +150,6 @@ impl App {
     /// Tools that did not exist in the first toolbox.
     pub fn tools3_input(&mut self, response: &Response, p: Point, mods: Modifiers) {
         match self.tool {
-            Tool::FreeTransform => self.free_transform_input(response, p, mods),
             Tool::AttractRepel | Tool::Smudge | Tool::Roughen => {
                 self.brush_input(response, p, mods)
             }
@@ -256,39 +228,6 @@ impl App {
                     }
                 }
             }
-            Tool::BlockShadow | Tool::InnerShadow => {
-                // A drag from an object casts the shadow from the press
-                // (the Inner Shadow tool as the Block Shadow one, #2473);
-                // one from the square at the selected shadow's end moves
-                // that end (#1280).
-                if response.drag_started_by(PointerButton::Primary) {
-                    // The press point, not where the drag was noticed.
-                    let press = response
-                        .ctx
-                        .input(|i| i.pointer.press_origin())
-                        .map(|o| self.view.to_page(o))
-                        .unwrap_or(p);
-                    if !self.begin_offset_shadow_handle(press) {
-                        if let Some(id) = self.shadow_drag_target(press) {
-                            // A press on one of several selected objects
-                            // keeps them all: each takes the shadow (#2218).
-                            if !self.selection.contains(&id) {
-                                self.select(vec![id]);
-                            }
-                            self.drag = Drag::ContourDrag { start: press };
-                        }
-                    }
-                }
-                if response.dragged_by(PointerButton::Primary) {
-                    let ctrl = response
-                        .ctx
-                        .input(|i| i.modifiers.ctrl || i.modifiers.command);
-                    self.offset_shadow_drag_to(p, ctrl);
-                }
-            }
-            Tool::Envelope => self.envelope_tool_input(response, p),
-            Tool::Extrude => self.extrude_input(response, p),
-            Tool::Distort => self.distort_input(response, p),
             Tool::AreaFill => {
                 if response.clicked_by(PointerButton::Primary) {
                     if self.area_fill_live && self.settings.live_fills_as_objects {
@@ -316,95 +255,6 @@ impl App {
                 self.docker_tab = crate::app::DockerTab::Color;
             }
             _ => {}
-        }
-    }
-
-    fn free_transform_input(&mut self, response: &Response, p: Point, mods: Modifiers) {
-        use crate::app::FreeTransformMode as M;
-        // A drag that ended without its release reaching here (Esc, a
-        // tool change) closes its undo group.
-        if !matches!(self.drag, Drag::Rotate { .. }) {
-            self.end_free_transform_group();
-        }
-        if response.drag_started_by(PointerButton::Primary) {
-            if let Some(id) = self.hit_test(p) {
-                if !self.selection.contains(&id) {
-                    self.select(vec![id]);
-                }
-            }
-            if !self.selection.is_empty() {
-                // The whole drag is one undo step (#1342).
-                self.end_free_transform_group();
-                self.free_transform_group = Some(self.engine.begin_group());
-                if self.free_transform_duplicate {
-                    // Transform a copy, leave the original where it is.
-                    let offset = self.duplicate_offset;
-                    self.duplicate_offset = Vec2::ZERO;
-                    self.duplicate();
-                    self.duplicate_offset = offset;
-                }
-                self.drag = Drag::Rotate {
-                    center: p,
-                    start_angle: 0.0,
-                    current_angle: 0.0,
-                    grab: None,
-                    start_radius: 0.0,
-                    scale: 1.0,
-                };
-                self.free_transform_last = p;
-                self.free_transform_reflected = false;
-            }
-        }
-        if response.dragged_by(PointerButton::Primary) {
-            if let Drag::Rotate { center, .. } = self.drag {
-                let last = self.free_transform_last;
-                self.free_transform_last = p;
-                let mode = if mods.alt {
-                    M::Scale
-                } else if mods.ctrl {
-                    M::Skew
-                } else if mods.shift {
-                    M::Reflection
-                } else {
-                    self.free_transform_mode
-                };
-                let first = !self.free_transform_reflected;
-                if mode == M::Reflection {
-                    self.free_transform_reflected = true;
-                }
-                let t = free_transform_step(mode, center, last, p, first);
-                if t != Affine::IDENTITY {
-                    self.transform_selection(t);
-                    // The steps so far become one at once: the drag keeps
-                    // one copy of the drawing from before it, not one a
-                    // pointer move.
-                    if let Some(mark) = self.free_transform_group {
-                        self.engine.join_group(mark, "Free Transform");
-                    }
-                }
-            }
-        }
-        if response.drag_stopped_by(PointerButton::Primary)
-            && matches!(self.drag, Drag::Rotate { .. })
-        {
-            // Every step was applied as the pointer moved; the release
-            // has nothing more to do than close the undo group.
-            self.drag = Drag::None;
-            self.end_free_transform_group();
-        }
-        if response.clicked_by(PointerButton::Primary) {
-            match self.hit_test(p) {
-                Some(id) => self.select(vec![id]),
-                None => self.select(Vec::new()),
-            }
-        }
-    }
-
-    /// Close the undo group of a Free Transform drag, if one is open: its
-    /// steps become one "Free Transform" step.
-    pub fn end_free_transform_group(&mut self) {
-        if let Some(mark) = self.free_transform_group.take() {
-            self.engine.end_group(mark, "Free Transform");
         }
     }
 
@@ -707,31 +557,12 @@ impl App {
         let Some(layer) = self.active_layer() else {
             return;
         };
-        // Inside a symmetry the area goes on the original, mirrored back
-        // from the copy clicked, and joins the symmetry: its mirrors fill
-        // the same area in every copy (#2998).
-        let symmetry = self.area_fill_symmetry(&shapes, p);
-        let path = match symmetry {
-            Some((_, back)) => back * path,
-            None => path,
-        };
         let id = self.engine.new_shape_id();
         let mut s = Shape::new(id, ShapeKind::Path { path, closed: true });
         self.area_fill_style(&mut s);
         s.name = Some("Area Fill".into());
         self.run(Command::AddShape { layer, shape: s });
         self.select(vec![id]);
-        if let Some((sym, _)) = symmetry {
-            let editing = self.symmetry_edit;
-            self.symmetry_edit = Some(sym);
-            self.join_symmetry(&[id]);
-            if editing.is_none() {
-                // Not being edited: the symmetry is selected as a whole.
-                if let Some(g) = self.symmetry_edit.take() {
-                    self.select(vec![g]);
-                }
-            }
-        }
     }
 
     /// Area Fill with Live on and Options > Edit > "Live fills as objects"
@@ -1288,48 +1119,7 @@ impl App {
         group.map(|g| (g, mark))
     }
 
-    /// The symmetry object an Area Fill click at `p` falls in, among the
-    /// page's top-level `shapes` (the one being edited first), and the
-    /// transformation taking the click's copy back to the original's side
-    /// (#2998).
-    fn area_fill_symmetry(&self, shapes: &[Shape], p: Point) -> Option<(ShapeId, Affine)> {
-        let sym_of = |s: &Shape| {
-            s.effects.iter().find_map(|e| match e {
-                Effect::Symmetry {
-                    center,
-                    angle,
-                    lines,
-                    rotate,
-                } => Some((*center, *angle, *lines, *rotate)),
-                _ => None,
-            })
-        };
-        let mut order: Vec<&Shape> = shapes.iter().filter(|s| sym_of(s).is_some()).collect();
-        // The topmost first, the edited one before all.
-        order.reverse();
-        if let Some(edit) = self.symmetry_edit {
-            order.sort_by_key(|s| s.id != edit);
-        }
-        for s in order {
-            let (center, angle, lines, rotate) = sym_of(s)?;
-            let ev = tracedraw_core::live::evaluate(s);
-            let mut whole = ev.main.bounds();
-            for part in ev.above.iter().chain(&ev.below) {
-                whole = whole.union(part.bounds());
-            }
-            if self.symmetry_edit != Some(s.id) && !whole.contains(p) {
-                continue;
-            }
-            let origin = ev.main.bounds().center();
-            let back = tracedraw_core::live::symmetry_back_to_turned(
-                center, angle, lines, rotate, origin, p,
-            );
-            return Some((s.id, back));
-        }
-        None
-    }
-
-    /// Effect nodes (perspective, mesh) under the pointer, for the Shape
+    /// Effect nodes (mesh, colour point) under the pointer, for the Shape
     /// and Mesh Fill tools: (shape, node index). The nearest within the
     /// pick distance (it grows with the node size, #1935) of the nodes and
     /// of the handles of the selected mesh node (they lie along its grid
@@ -1353,13 +1143,8 @@ impl App {
                     .map(move |(i, q)| ((s.id, i), q))
             })
             .collect();
-        // The Envelope tool takes only a mesh envelope's grid points.
-        let envelope_tool = self.tool == Tool::Envelope;
-        if envelope_tool {
-            points.retain(|((_, i), _)| is_mesh_envelope_node(*i));
-        }
         // After the nodes: a node and a handle as near win the node.
-        if let Some((id, i)) = self.selected_mesh_node().filter(|_| !envelope_tool) {
+        if let Some((id, i)) = self.selected_mesh_node() {
             if let Some(s) = self.doc().find_shape(id) {
                 points.extend(
                     mesh_handle_points(s, i)
@@ -1369,7 +1154,7 @@ impl App {
             }
         }
         // The chosen colour point's spread handle, on its ring (#3947).
-        if let Some((id, i)) = self.selected_color_point().filter(|_| !envelope_tool) {
+        if let Some((id, i)) = self.selected_color_point() {
             if let Some((_, _, h)) = self
                 .doc()
                 .find_shape(id)
@@ -1620,7 +1405,7 @@ impl App {
     /// Right-click: remember where, the UI draws the context menu.
     pub fn open_context_menu(&mut self, screen: egui::Pos2, p: Point) {
         self.context_locked = None;
-        if self.tool == Tool::Pick || self.tool == Tool::FreeformPick {
+        if self.tool == Tool::Pick {
             if let Some(id) = self.locked_at(p) {
                 // A locked object on top: its own menu, to unlock it.
                 self.context_locked = Some(id);
@@ -1847,61 +1632,6 @@ fn half_widths(shapes: &[Shape], edges: bool) -> f64 {
     }
 }
 
-/// One drag step of the Free Transform tool: the affine that takes the
-/// selection from the pointer at `last` to the pointer at `p`, about the
-/// press point `center`. `first` is true for the first step of a drag.
-pub fn free_transform_step(
-    mode: crate::app::FreeTransformMode,
-    center: Point,
-    last: Point,
-    p: Point,
-    first: bool,
-) -> Affine {
-    use crate::app::FreeTransformMode as M;
-    let about =
-        |t: Affine| Affine::translate(center.to_vec2()) * t * Affine::translate(-center.to_vec2());
-    match mode {
-        M::Scale => {
-            // Scale about the press point by the ratio of distances. The
-            // first move away from the press point has no distance to
-            // scale from: it sets it.
-            let d0 = (last - center).hypot();
-            let d1 = (p - center).hypot();
-            if d0 < 1e-3 || d1 < 1e-3 {
-                return Affine::IDENTITY;
-            }
-            about(Affine::scale(d1 / d0))
-        }
-        M::Skew => {
-            // Horizontal motion skews along x, vertical along y. One shear
-            // after the other, so the step keeps the area and never turns
-            // the object over: a single skew by both amounts mirrors it
-            // once their product passes 1, as a quick diagonal stroke did
-            // to text (#1342).
-            let d = p - last;
-            about(Affine::skew(d.x / 50.0, 0.0) * Affine::skew(0.0, d.y / 50.0))
-        }
-        M::Reflection => {
-            // Mirror across the line from the press point through the
-            // pointer. The first step reflects; later steps turn the mirror
-            // line, which is a rotation by twice the angle change.
-            let a1 = (p - center).atan2();
-            if first {
-                let (sn, cs) = (2.0 * a1).sin_cos();
-                about(Affine::new([cs, sn, sn, -cs, 0.0, 0.0]))
-            } else {
-                let a0 = (last - center).atan2();
-                Affine::rotate_about(2.0 * (a1 - a0), center)
-            }
-        }
-        M::Rotation => {
-            let a0 = (last - center).atan2();
-            let a1 = (p - center).atan2();
-            Affine::rotate_about(a1 - a0, center)
-        }
-    }
-}
-
 /// `s` without the live area objects in it (#5064): none when it is
 /// one, a group without those among its members.
 fn without_live_areas(s: &Shape) -> Option<Shape> {
@@ -2011,70 +1741,6 @@ fn hides_below(s: &Shape) -> bool {
         Fill::Mesh(m) => m.nodes.iter().all(|n| n.alpha >= 1.0),
         // Without a background what is beneath shows between the paths.
         Fill::Procedural(p) => p.background.is_some(),
-    }
-}
-
-#[cfg(test)]
-mod free_transform_tests {
-    use super::free_transform_step;
-    use crate::app::FreeTransformMode as M;
-    use tracedraw_core::geometry::Point;
-
-    fn close(a: Point, b: Point) -> bool {
-        (a - b).hypot() < 1e-6
-    }
-
-    #[test]
-    fn reflection_mirrors_across_the_pointer_line_and_follows_it() {
-        let c = Point::new(10.0, 10.0);
-        // Mirror line along x: (20, 15) lands on (20, 5).
-        let t = free_transform_step(M::Reflection, c, c, Point::new(30.0, 10.0), true);
-        assert!(close(t * Point::new(20.0, 15.0), Point::new(20.0, 5.0)));
-        // Turning the line by 45 degrees rotates the already mirrored
-        // object by 90 degrees: (20, 5) goes to (15, 20).
-        let t2 = free_transform_step(
-            M::Reflection,
-            c,
-            Point::new(30.0, 10.0),
-            Point::new(30.0, 30.0),
-            false,
-        );
-        assert!(close(t2 * Point::new(20.0, 5.0), Point::new(15.0, 20.0)));
-        // The composite equals a direct reflection across the 45 degree line.
-        let direct = free_transform_step(M::Reflection, c, c, Point::new(30.0, 30.0), true);
-        assert!(close(
-            (t2 * t) * Point::new(20.0, 15.0),
-            direct * Point::new(20.0, 15.0)
-        ));
-    }
-
-    #[test]
-    fn scale_rotation_and_skew_keep_the_press_point_fixed() {
-        let c = Point::new(5.0, 5.0);
-        for m in [M::Scale, M::Rotation, M::Skew] {
-            let t = free_transform_step(m, c, Point::new(15.0, 5.0), Point::new(15.0, 15.0), true);
-            assert!(close(t * c, c), "{m:?}");
-        }
-        let t = free_transform_step(
-            M::Scale,
-            c,
-            Point::new(15.0, 5.0),
-            Point::new(25.0, 5.0),
-            true,
-        );
-        assert!(close(t * Point::new(15.0, 5.0), Point::new(25.0, 5.0)));
-        let t = free_transform_step(
-            M::Rotation,
-            c,
-            Point::new(15.0, 5.0),
-            Point::new(5.0, 15.0),
-            true,
-        );
-        assert!(close(t * Point::new(15.0, 5.0), Point::new(5.0, 15.0)));
-        // The first move of a Free Scale starts at the press point: no
-        // distance to scale from, so nothing happens (#1342).
-        let t = free_transform_step(M::Scale, c, c, Point::new(6.0, 5.0), true);
-        assert_eq!(t, tracedraw_core::Affine::IDENTITY);
     }
 }
 

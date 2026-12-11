@@ -30,7 +30,7 @@ impl App {
         // A width shape for new lines (#5521) first: the parallel lines
         // take the line's outline.
         self.apply_line_profile(id);
-        if !self.draws_parallel_lines() || self.symmetry_edit.is_some() {
+        if !self.draws_parallel_lines() {
             return;
         }
         let distances = self.settings.curves.parallel.distances();

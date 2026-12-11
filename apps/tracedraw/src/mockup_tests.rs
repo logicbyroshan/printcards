@@ -7,7 +7,7 @@
 //! `$HELP_SHOTS`.
 
 use crate::app::App;
-use crate::effects_ui::TransparencySettings;
+use crate::ui::transparency_docker::TransparencySettings;
 use tracedraw_core::envelope::Mode;
 use tracedraw_core::geometry::{BezPath, Point, Rect, Shape as _, Vec2};
 use tracedraw_core::live::{Effect, MergeMode};
@@ -154,22 +154,30 @@ pub fn place_design(app: &mut App) -> Mockup {
 
 /// Step 2: an envelope that rounds the design over the chest.
 pub fn wrap_design(app: &mut App, m: &Mockup) {
-    app.select(vec![m.design]);
-    app.apply_envelope_frame(|b| {
-        let mut f = tracedraw_core::envelope::Frame::around(b);
-        let (w, h) = (b.width(), b.height());
-        for (i, d) in [
-            (1, Vec2::new(0.0, -h * 0.07)),
-            (5, Vec2::new(0.0, h * 0.03)),
-            (3, Vec2::new(w * 0.03, 0.0)),
-            (7, Vec2::new(-w * 0.03, 0.0)),
-        ] {
-            f.move_node(i, d, Mode::SingleArc);
-        }
-        for s in 0..4 {
-            f.reshape_side(s, Mode::SingleArc);
-        }
-        f
+    let b = app.doc().find_shape(m.design).expect("design").bounds();
+    let mut f = tracedraw_core::envelope::Frame::around(b);
+    let (w, h) = (b.width(), b.height());
+    for (i, d) in [
+        (1, Vec2::new(0.0, -h * 0.07)),
+        (5, Vec2::new(0.0, h * 0.03)),
+        (3, Vec2::new(w * 0.03, 0.0)),
+        (7, Vec2::new(-w * 0.03, 0.0)),
+    ] {
+        f.move_node(i, d, Mode::SingleArc);
+    }
+    for s in 0..4 {
+        f.reshape_side(s, Mode::SingleArc);
+    }
+    app.run(tracedraw_core::Command::SetEffects {
+        shape: m.design,
+        effects: vec![Effect::Envelope {
+            nodes: f.nodes,
+            keep_lines: false,
+            handles: f.handles,
+            corners: f.corners.to_vec(),
+            mapping: tracedraw_core::envelope::Mapping::Putty,
+            reference: None,
+        }],
     });
 }
 

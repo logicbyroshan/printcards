@@ -62,17 +62,6 @@ impl App {
             return ColorTarget::Nothing;
         }
         let p = self.view.to_page(at);
-        if self.shadow_handle_at(p) == Some(crate::shadow_tool::ShadowHandle::End) {
-            if let Some((id, ..)) = self.selected_shadow() {
-                return ColorTarget::Shadow(id);
-            }
-        }
-        // A square at an end of the blend in hand (Blend tool): the fill
-        // of that end's object, wherever the square lies on it, as the
-        // middle of a letter may be outside its outline (#965).
-        if let Some(id) = self.blend_end_object_at(p) {
-            return ColorTarget::Fill(id);
-        }
         // Inside a closed object counts even when it has no fill yet.
         let Some(id) = self.hit_test_inside(p) else {
             return ColorTarget::Nothing;
@@ -156,13 +145,7 @@ impl App {
                 self.selection = saved;
                 true
             }
-            ColorTarget::Shadow(id) => match color {
-                Some(c) => {
-                    self.set_shadow_color(id, c);
-                    true
-                }
-                None => false,
-            },
+            ColorTarget::Shadow(_) => false,
             ColorTarget::Nothing => false,
         }
     }

@@ -2125,14 +2125,6 @@ fn edit_page(app: &mut App, ui: &mut Ui) {
         "options.copy_whole_layers",
         "options.copy_whole_layers_tip",
     ));
-    ui.checkbox(
-        &mut app.settings.more_envelope_presets,
-        tr("options.more_envelope_presets"),
-    )
-    .rich_tip(crate::ui::tips::pair(
-        "options.more_envelope_presets",
-        "options.more_envelope_presets_tip",
-    ));
     ui.checkbox(&mut app.settings.more_arrowheads, tr("options.more_arrowheads"))
         .rich_tip(crate::ui::tips::pair(
             "options.more_arrowheads",
@@ -2228,16 +2220,6 @@ fn edit_page(app: &mut App, ui: &mut Ui) {
         "options.drag_selected_text",
         "options.drag_selected_text_tip",
     ));
-    ui.checkbox(
-        &mut app.settings.select_all_same_kind_first,
-        tr("options.select_all_same_kind_first"),
-    )
-    .rich_tip(crate::ui::tips::pair(
-        "options.select_all_same_kind_first",
-        "options.select_all_same_kind_first_tip",
-    ));
-    ui.checkbox(&mut app.settings.fx_window, tr("options.fx_window"))
-        .rich_tip(crate::ui::tips::pair("options.fx_window", "options.fx_window_tip"));
 }
 
 fn shape_label(s: NodeShape) -> String {
@@ -2547,15 +2529,6 @@ fn snapping_page(app: &mut App, ui: &mut Ui) {
             "options.snap_to_objects",
             "options.snap_to_objects_tip",
         ));
-    // The copies a symmetry draws are objects to snap to too (#5901).
-    ui.checkbox(
-        &mut app.settings.snap.symmetry_copies,
-        tr("options.snap_symmetry_copies"),
-    )
-    .rich_tip(crate::ui::tips::pair(
-        "options.snap_symmetry_copies",
-        "options.snap_symmetry_copies_tip",
-    ));
     ui.checkbox(
         &mut app.settings.grid_along_constrained,
         tr("options.grid_along_constrained"),
@@ -4813,16 +4786,7 @@ pub fn shortcut_table_of(tool: crate::tools::Tool) -> u8 {
     match tool {
         Tool::Shape => 1,
         Tool::Text => 2,
-        Tool::DropShadow
-        | Tool::InnerShadow
-        | Tool::Contour
-        | Tool::Blend
-        | Tool::Distort
-        | Tool::Envelope
-        | Tool::Extrude
-        | Tool::BlockShadow
-        | Tool::Transparency
-        | Tool::UniformTransparency => 3,
+        Tool::Transparency | Tool::UniformTransparency => 3,
         _ => 0,
     }
 }
@@ -8252,9 +8216,6 @@ mod tests {
                 ("menu.edit.step_and_repeat", DockerTab::StepAndRepeat),
                 ("menu.object.tf_position", DockerTab::Transformations),
                 ("menu.object.symbol_manager", DockerTab::Symbols),
-                ("menu.effects.envelope", DockerTab::Envelope),
-                ("menu.effects.contour", DockerTab::Contour),
-                ("menu.effects.lens", DockerTab::Lens),
             ]
             .contains(&(id, tab))
         };
@@ -8531,7 +8492,7 @@ mod tests {
         app.settings.text_shortcuts = vec![("ellipse".into(), "Ctrl+D".into())];
         app.settings.effect_shortcuts = vec![("rectangle".into(), "Ctrl+D".into())];
         assert_eq!(shortcut_table_of(Tool::Text), 2);
-        assert_eq!(shortcut_table_of(Tool::Contour), 3);
+        assert_eq!(shortcut_table_of(Tool::Transparency), 3);
         assert_eq!(shortcut_table_of(Tool::Pick), 0);
         let held = |app: &App, tool: Tool| {
             app.settings
@@ -8539,7 +8500,7 @@ mod tests {
                 .and_then(|t| t.iter().find(|(_, v)| v == "Ctrl+D").map(|(k, _)| k.clone()))
         };
         assert_eq!(held(&app, Tool::Text).as_deref(), Some("ellipse"));
-        assert_eq!(held(&app, Tool::Blend).as_deref(), Some("rectangle"));
+        assert_eq!(held(&app, Tool::Transparency).as_deref(), Some("rectangle"));
         assert_eq!(held(&app, Tool::Pick), None);
         assert_eq!(held(&app, Tool::Shape), None);
         let file = app.export_workspace(Default::default());

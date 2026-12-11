@@ -4,7 +4,7 @@
 //! the largest rectangle of the original proportions inside the result
 //! (optionally resampled back to the original size).
 
-use crate::fx::util::bilinear;
+use crate::bitmap_fx::bilinear;
 use image::{ImageBuffer, RgbaImage};
 
 /// The Straighten Image settings.

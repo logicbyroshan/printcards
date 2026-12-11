@@ -302,12 +302,44 @@ pub(crate) fn paint_fx(ui: &Ui, r: Rect, on: bool) {
     }
 }
 
+/// i18n key of an effect's name.
+pub(crate) fn effect_key(e: &tracedraw_core::live::Effect) -> &'static str {
+    use tracedraw_core::live::Effect;
+    match e {
+        Effect::Contour { .. } => "effect.contour",
+        Effect::Blend { .. } => "effect.blend",
+        Effect::Distort(_) => "effect.distort",
+        Effect::Envelope { .. } => "effect.envelope",
+        Effect::Perspective { .. } => "effect.perspective",
+        Effect::MeshEnvelope { .. } => "effect.mesh_envelope",
+        Effect::Extrude { .. } => "effect.extrude",
+        Effect::Bevel { .. } => "effect.bevel",
+        Effect::BlockShadow { .. } => "effect.block_shadow",
+        Effect::InnerShadow { .. } => "effect.inner_shadow",
+        Effect::OuterShadow { .. } => "effect.outer_shadow",
+        Effect::Glow { inner: true, .. } => "effect.inner_glow",
+        Effect::Glow { .. } => "effect.outer_glow",
+        Effect::ColorOverlay { .. } => "effect.color_overlay",
+        Effect::GradientOverlay { .. } => "effect.gradient_overlay",
+        Effect::GaussianBlur { .. } => "effect.gaussian_blur",
+        Effect::Halftone { .. } => "effect.halftone",
+        Effect::Grain { .. } => "effect.grain",
+        Effect::FillOpacity { .. } => "effect.fill_opacity",
+        Effect::BlendIf { .. } => "effect.blend_if",
+        Effect::Displace { .. } => "effect.displace",
+        Effect::Symmetry { .. } => "effect.symmetry",
+        Effect::Transform { .. } => "effect.transform",
+        Effect::Grid { .. } => "effect.grid",
+        _ => "effect.other",
+    }
+}
+
 /// The tip of an object's "fx" mark: its effects, each marked when it is
 /// switched off, and what a click does.
 fn effects_tip(s: &Shape) -> String {
     let mut tip = String::new();
     for (e, on) in s.effect_stack() {
-        tip.push_str(&tr(crate::ui::effects_docker::effect_key(&e)));
+        tip.push_str(&tr(effect_key(&e)));
         if !on {
             tip.push_str(&format!(" ({})", tr("docker.effect_off")));
         }
@@ -354,18 +386,6 @@ pub(crate) fn set_object_effects_on(app: &mut App, id: ShapeId, on: bool) {
     };
     let mut cmds = Vec::new();
     for sid in ids {
-        let Some(shape) = app.doc().find_shape(sid) else {
-            continue;
-        };
-        if bitmap_effects_of(shape).iter().any(|e| e.visible != on) {
-            if let Some(c) = app.bitmap_fx_command(sid, |list| {
-                for e in list {
-                    e.visible = on;
-                }
-            }) {
-                cmds.push(c);
-            }
-        }
         let Some(shape) = app.doc().find_shape(sid) else {
             continue;
         };
@@ -5595,35 +5615,6 @@ pub(crate) mod tests {
         // No row clicked before: Shift selects the one row.
         select_row(&mut app, rows[4], &rows, None, true, false);
         assert_eq!(app.selection, vec![rows[4]]);
-    }
-
-    /// #4680: the "fx" mark also shows on an object with bitmap effects,
-    /// and switches them off (hidden, kept in its list) and back on, with
-    /// its live effects.
-    #[test]
-    fn the_fx_mark_switches_bitmap_effects_too() {
-        use tracedraw_core::document::BitmapEffect;
-        let mut app = App::headless();
-        let a = app.new_shape(rect_kind()).expect("shape");
-        assert_eq!(fx_mark(app.doc().find_shape(a).unwrap()), None);
-        app.select(vec![a]);
-        app.add_bitmap_effect(BitmapEffect {
-            id: "gaussian_blur".into(),
-            params: Default::default(),
-            visible: true,
-        });
-        let s = app.doc().find_shape(a).unwrap();
-        assert_eq!(bitmap_effects_of(s).len(), 1, "a bitmap effect");
-        assert_eq!(fx_mark(s), Some(true), "the mark shows it drawn");
-        assert!(effects_tip(s).contains(&tr("fx.gaussian_blur")));
-        set_object_effects_on(&mut app, a, false);
-        let s = app.doc().find_shape(a).unwrap();
-        assert_eq!(bitmap_effects_of(s).len(), 1, "kept in the list");
-        assert!(!bitmap_effects_of(s)[0].visible, "hidden");
-        assert_eq!(fx_mark(s), Some(false), "the mark shows it off");
-        set_object_effects_on(&mut app, a, true);
-        let s = app.doc().find_shape(a).unwrap();
-        assert!(bitmap_effects_of(s)[0].visible, "shown again");
     }
 
     /// #4680: the "fx" mark of an object row switches its effects off and

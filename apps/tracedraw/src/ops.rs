@@ -1477,25 +1477,13 @@ impl App {
     /// The label and shortcut state of Break Apart for the menus: the
     /// drop shadow's, an effect group's, else plain Break Apart.
     pub fn break_apart_label(&self) -> &'static str {
-        if self.breaks_effect_shadow() {
-            "menu.object.break_shadows_apart"
-        } else if self.can_break_shadow_apart() {
-            "menu.object.break_shadow_apart"
-        } else {
-            self.effect_group_to_break()
-                .unwrap_or("menu.object.break_apart")
-        }
+        self.effect_group_to_break()
+            .unwrap_or("menu.object.break_apart")
     }
 
     /// Break Apart: every subpath becomes an object; the pieces come out
     /// selected.
     pub fn break_apart(&mut self) {
-        // A drop shadow breaks off its object first (Break Drop Shadow
-        // Apart).
-        if self.can_break_shadow_apart() {
-            self.break_shadow_apart();
-            return;
-        }
         // A contour, blend or extrude group: its steps become objects of
         // their own beside the object (Break Contour Group Apart, #424).
         if self.effect_group_to_break().is_some() {
@@ -3409,27 +3397,12 @@ impl App {
 }
 
 impl App {
-    pub fn set_shadow(&mut self, shadow: Option<tracedraw_core::Shadow>, collapse: bool) {
+    pub fn set_shadow(&mut self, shadow: Option<tracedraw_core::Shadow>, _collapse: bool) {
         if self.selection.is_empty() {
             return;
         }
         let shapes = self.selection.clone();
-        // A drag or a field typed in again replaces the step it made, but
-        // only that step: the same objects, nothing done since. A shadow
-        // just given to another object was taken back when the next
-        // object got one (#2890).
-        let same_step = self.engine.at_recorded_step()
-            && self.shadow_step.as_ref().is_some_and(|(step, ids)| {
-                Some(*step) == self.engine.last_step_id() && *ids == shapes
-            });
-        if collapse && same_step && matches!(self.engine.undo_label(), Some("Drop Shadow")) {
-            let _ = self.engine.undo();
-        }
-        self.run(Command::SetShadow {
-            shapes: shapes.clone(),
-            shadow,
-        });
-        self.shadow_step = self.engine.last_step_id().map(|step| (step, shapes));
+        self.run(Command::SetShadow { shapes, shadow });
     }
 }
 
@@ -4028,7 +4001,6 @@ mod smoke_tests {
             (Tool::Table, Tool::Text),
             (Tool::Callout, Tool::ParallelDimension),
             (Tool::AnchorEditing, Tool::Connector),
-            (Tool::Blend, Tool::DropShadow),
             (Tool::AttributesEyedropper, Tool::ColorEyedropper),
             (Tool::MeshFill, Tool::InteractiveFill),
             (Tool::OutlineColor, Tool::OutlinePen),

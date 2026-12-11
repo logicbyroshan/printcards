@@ -96,7 +96,6 @@ pub fn dialog_topic(d: &Dialog, options: OptionsPage) -> &'static str {
         Dialog::UpdatePolicy => "welcome/about-and-updates#automatic-check",
         Dialog::OpenNotes(_) | Dialog::MissingFonts(_) => "get-started/open-and-save#open-notes",
         Dialog::ConfirmShelfRemove { .. } => "objects/shelf#remove",
-        Dialog::ConfirmPixelFlatten { .. } => "bitmaps/index",
         Dialog::HardwareAccelerationHint { .. } => "customize/options-app#general",
         Dialog::Benchmark => "customize/options-app#benchmark",
         Dialog::Plugins => "customize/plugins#manager",
@@ -119,18 +118,16 @@ pub fn dialog_topic(d: &Dialog, options: OptionsPage) -> &'static str {
         Dialog::Collage(_) => "objects/clip-frames",
         Dialog::Serials(_) => "objects/serial-numbers",
         Dialog::Chart(_) => "objects/charts",
-        Dialog::Pins(_) => "effects/bend-with-pins",
         Dialog::ConvertToBitmap(_) => "bitmaps/convert-to-bitmap",
         Dialog::PictureCaptions(_) => "bitmaps/picture-captions",
         Dialog::ScaleKnown(_) => "bitmaps/resample-and-straighten#other",
         Dialog::TableShapes(_) => "lines-shapes/rectangles-and-ellipses#drawing",
-        Dialog::AiTurn(_) | Dialog::AiSketch(_) | Dialog::AiRemove(_) | Dialog::AiEditArea(_) => "bitmaps/ai-photo",
+        Dialog::AiTurn(_) | Dialog::AiSketch(_) | Dialog::AiRemove(_) => "bitmaps/ai-photo",
         Dialog::StraightenImage(_) => "bitmaps/resample-and-straighten#straighten",
         Dialog::Resample(_) => "bitmaps/resample-and-straighten#resample",
         Dialog::InflateBitmap(_) => "bitmaps/resample-and-straighten#inflate",
         Dialog::Trace(_) | Dialog::Tracing => "bitmaps/tracing",
         Dialog::CurvesToText | Dialog::CurvesToTextResult { .. } => "text/adding-text",
-        Dialog::Effect(_) => "effects/bitmap-effects",
         Dialog::TextDefaults { .. } => "text/fonts",
         Dialog::CopyProperties(_) => "effects/copy-and-clone#clone",
         Dialog::EditText { .. } => "text/adding-text#edit",
@@ -156,7 +153,6 @@ pub fn dialog_topic(d: &Dialog, options: OptionsPage) -> &'static str {
         Dialog::PictureColors(_) => "color/palettes#using",
         Dialog::ConfirmResetPalette => "color/palettes#document-palette",
         Dialog::NewDocument(_) => "get-started/new-document",
-        Dialog::PixelFiles(_) => "bitmaps/resample-and-straighten#other",
         Dialog::About => "welcome/about-and-updates#about",
         Dialog::GithubOpen(_) => "get-started/github#open",
         Dialog::GithubSave(_) => "get-started/github#save",
@@ -245,32 +241,12 @@ pub fn docker_topic(t: DockerTab) -> &'static str {
         DockerTab::ColorStyles => "color/color-styles",
         DockerTab::ObjectStyles => "templates-styles/object-styles",
         DockerTab::FindReplace => "objects/find-replace",
-        DockerTab::SelectSame => "objects/selecting#select-same",
         DockerTab::Scripts | DockerTab::External => "customize/scripts",
         DockerTab::Macros => "customize/scripts#macros",
         DockerTab::PrintMerge => "printing/print-merge#docker",
         DockerTab::TraceCut => "objects/tracecut",
-        DockerTab::PixelLayers
-        | DockerTab::PixelSelection
-        | DockerTab::PixelRetouch
-        | DockerTab::PixelDistort
-        | DockerTab::PixelEffects
-        | DockerTab::PixelImage
-        | DockerTab::PixelHistogram
-        | DockerTab::PixelHints
-        | DockerTab::PixelNavigator
-        | DockerTab::PixelHistory
-        | DockerTab::PixelChannels
-        | DockerTab::PixelColor
-        | DockerTab::PixelInfo => "bitmaps/resample-and-straighten#other",
         DockerTab::Palettes => "color/palettes",
         DockerTab::FillGallery => "color/palettes#palettes-docker",
-        DockerTab::Lens => "effects/lens",
-        DockerTab::Blend => "effects/blend",
-        DockerTab::Contour => "effects/contour",
-        DockerTab::Envelope => "effects/envelope",
-        DockerTab::Extrude => "effects/extrude",
-        DockerTab::Bevel => "effects/bevel",
         DockerTab::BrushStrokes => "lines-shapes/artistic-media#brush-strokes",
         DockerTab::BitmapMask => "bitmaps/bitmap-mask",
         DockerTab::ObjectData => "objects/object-data",
@@ -288,7 +264,6 @@ pub fn docker_topic(t: DockerTab) -> &'static str {
         DockerTab::VectorMosaic => "effects/mosaics#vector-mosaic",
         DockerTab::PictureMosaic => "effects/mosaics#picture-mosaic",
         DockerTab::ShapeGenerator => "objects/shape-generator",
-        DockerTab::PathPattern => "effects/pattern-along-path",
         DockerTab::PaletteGenerator => "color/palette-generator",
         DockerTab::MathShapes => "objects/math-shapes",
         DockerTab::SymbolScatter => "effects/symbol-scatter",
@@ -300,7 +275,6 @@ pub fn docker_topic(t: DockerTab) -> &'static str {
         DockerTab::QuickExport => "web-graphics/export-docker",
         DockerTab::Comments => "objects/comments",
         DockerTab::AiGenerate => "customize/ai#generate",
-        DockerTab::Effects => "effects/effects-docker",
     }
 }
 
@@ -308,8 +282,6 @@ pub fn docker_topic(t: DockerTab) -> &'static str {
 pub fn tool_topic(t: Tool) -> &'static str {
     match t {
         Tool::Pick => "objects/selecting#pick",
-        Tool::FreeformPick => "objects/selecting#freehand-pick",
-        Tool::FreeTransform => "objects/transforming#free-transform",
         Tool::Shape => "lines-shapes/shape-tool",
         Tool::Join => "lines-shapes/join-curves#join-tool",
         Tool::Smooth => "lines-shapes/distortion-tools#smooth",
@@ -361,14 +333,6 @@ pub fn tool_topic(t: Tool) -> &'static str {
             "lines-shapes/connectors#connector-tools"
         }
         Tool::AnchorEditing => "lines-shapes/connectors#anchors",
-        Tool::DropShadow => "effects/drop-shadow",
-        Tool::Contour => "effects/contour",
-        Tool::Blend => "effects/blend",
-        Tool::Distort => "effects/distort",
-        Tool::Envelope => "effects/envelope",
-        Tool::Extrude => "effects/extrude",
-        Tool::BlockShadow => "effects/block-shadow",
-        Tool::InnerShadow => "effects/drop-shadow",
         Tool::Transparency | Tool::UniformTransparency => "color/transparency",
         Tool::ColorEyedropper => "color/eyedroppers#color-eyedropper",
         Tool::AttributesEyedropper => "color/eyedroppers#attributes-eyedropper",
@@ -603,13 +567,13 @@ mod tests {
     #[test]
     fn f1_follows_dialog_then_docker_then_tool() {
         let mut app = App::headless();
-        app.tool = Tool::Envelope;
+        app.tool = Tool::Shape;
         app.show_dockers = false;
-        assert_eq!(context_topic(&app), "effects/envelope");
+        assert_eq!(context_topic(&app), "lines-shapes/shape-tool");
         app.show_dockers = true;
-        app.open_dockers = vec![DockerTab::Contour];
-        app.docker_tab = DockerTab::Contour;
-        assert_eq!(context_topic(&app), "effects/contour");
+        app.open_dockers = vec![DockerTab::Text];
+        app.docker_tab = DockerTab::Text;
+        assert_eq!(context_topic(&app), "text/adding-text#text-docker");
         app.dialog = Dialog::TextTabs;
         assert_eq!(context_topic(&app), "text/paragraphs#tabs");
         app.dialog = Dialog::Options;

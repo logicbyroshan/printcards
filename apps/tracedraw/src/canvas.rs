@@ -284,8 +284,6 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
         .map(|t| (app.selection.to_vec(), t));
     LIVE_PREVIEW_SHOWN.with(|c| c.set(false));
     draw_page(app, painter, rect, live);
-    crate::pixel_edit_app::draw(app, painter);
-    let doc: &Document = app.doc();
     draw_text_frames(app, painter, preview);
 
     // The objects drawn where the drag takes them: a dashed frame stays
@@ -308,7 +306,6 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
     crate::join_tool::draw_join_ends(app, painter);
     crate::shape_builder::draw(app, painter);
     crate::comments::draw_comments(app, painter);
-    crate::perspective_draw::draw_grid(app, painter, rect);
     draw_frame_links(app, painter);
     draw_content_links(app, painter);
     crate::tab_ruler::draw(app, painter);
@@ -318,17 +315,10 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
     }
     draw_drop_frame(app, painter);
     draw_drop_colour(app, painter);
-    draw_symmetry_lines(app, painter, rect);
-    draw_grid_handles(app, painter);
     draw_grid_axis_controls(app, painter);
     draw_anchors(app, painter);
     draw_fountain_handles(app, painter);
     draw_pattern_handles(app, painter);
-    draw_shadow_handles(app, painter);
-    draw_shadow_edge_hint(app, painter);
-    draw_contour_handles(app, painter);
-    draw_offset_shadow_handle(app, painter);
-    draw_blend_controls(app, painter);
     draw_live_fit_handles(app, painter);
 
     // Rotate by Two Lines: the lines clicked so far, the last to the
@@ -440,15 +430,6 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
             ];
             dashed_selection_line(painter, &pts);
         }
-        Drag::Lasso { points, .. } => {
-            let mut pts: Vec<Pos2> = points.iter().map(|p| view.to_screen(*p)).collect();
-            if let Some(first) = pts.first().copied() {
-                pts.push(first);
-            }
-            if pts.len() > 2 {
-                dashed_selection_line(painter, &pts);
-            }
-        }
         Drag::AlongPath { start, current } => {
             draw_along_path(app, painter, *start, *current);
         }
@@ -478,12 +459,7 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
             start,
             current,
         } => {
-            let origin = if app.tool == Tool::Blend {
-                doc.shape(*from).ok().map(|(_, s)| s.bounds().center())
-            } else {
-                app.nearest_anchor(*from, *start)
-            };
-            if let Some(o) = origin {
+            if let Some(o) = app.nearest_anchor(*from, *start) {
                 haloed_polyline(
                     painter,
                     &[view.to_screen(o), view.to_screen(*current)],
@@ -1095,13 +1071,6 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
     // this one took (#903); painted after the page and its grids.
     let started = web_time::Instant::now();
     let renders_before = app.raster.borrow().render_count();
-    // Editing a symmetry with Show full preview off: drawn without its
-    // copies (the canvas outlines them in red); a revision of its own so
-    // the picture is not taken for the full one.
-    let without_copies = app.symmetry_without_copies();
-    // A picture edited in place: the page without it, its pixels drawn
-    // over the page as they are edited.
-    let without_picture = app.pixel_edit_doc();
     // View > Separations: the page as one ink prints it.
     let one_ink = app.separation_view_doc();
     // A symbol edited in place: its other instances follow each change
@@ -1111,8 +1080,7 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
     let straight_text = app.straight_text_doc();
     // Text being typed in place (#3904): the page beneath it stays at its
     // clean revision while the edited text shape draws as a small overlay.
-    let text_bg = if without_picture.is_none()
-        && without_copies.is_none()
+    let text_bg = if one_ink.is_none()
         && one_ink.is_none()
         && symbol_live.is_none()
         && straight_text.is_none()
@@ -1127,8 +1095,6 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
     let doc: &Document = text_bg
         .as_ref()
         .and_then(|(d, _)| d.as_deref())
-        .or(without_picture.as_deref())
-        .or(without_copies.as_deref())
         .or(one_ink.as_deref())
         .or(symbol_live.as_deref())
         .or(straight_text.as_deref())
@@ -1140,16 +1106,6 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
         .map(|(_, r)| *r)
         .or_else(|| app.node_drag_revision())
         .unwrap_or_else(|| app.engine.revision())
-        ^ if without_copies.is_some() {
-            1u64 << 62
-        } else {
-            0
-        }
-        ^ if without_picture.is_some() {
-            1u64 << 61
-        } else {
-            0
-        }
         ^ if symbol_live.is_some() {
             1u64 << 59
         } else {
@@ -1431,10 +1387,6 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
         }
         app.paint_edited_text_overlay(painter, rect);
     }
-    // A contour or shadow being dragged: the object alone, small, until
-    // the page's picture shows the drag's latest state (D#4226).
-    let shown_rev = app.raster.borrow().shown_revision();
-    crate::effect_drag_preview::paint(app, painter, revision, shown_rev);
     if app.show_grid && grid_over {
         draw_grid(app, painter, rect);
     }
@@ -1870,22 +1822,6 @@ fn three_point_preview(
     }
 }
 
-/// Dashed screen-space line (guides, mirror lines).
-fn dash(painter: &Painter, a: Pos2, b: Pos2, color: Color32) {
-    let len = a.distance(b);
-    let n = (len / 6.0).ceil().max(1.0) as usize;
-    for i in (0..n).step_by(2) {
-        let t0 = i as f32 / n as f32;
-        let t1 = ((i + 1) as f32 / n as f32).min(1.0);
-        painter.line_segment(
-            [a + (b - a) * t0, a + (b - a) * t1],
-            EStroke::new(1.0, color),
-        );
-    }
-}
-
-/// Mirror lines of selected objects with a Symmetry effect (dashed, with a
-/// centre handle), shown in symmetry mode.
 /// The clip frame the selection is being moved over: its outline filled
 /// in the selection colour, and under the pointer what a drop does (as
 /// it is, or with W or K held).
@@ -2067,58 +2003,6 @@ pub(crate) fn draw_drop_target(
     painter.galley(bg.min + egui::vec2(6.0, 4.0), g, Tokens::text());
 }
 
-fn draw_symmetry_lines(app: &App, painter: &Painter, rect: ERect) {
-    let view = &app.view;
-    let blue = Color32::from_rgb(40, 110, 220);
-    let red = Color32::from_rgb(0xE0, 0x10, 0x10);
-    // Editing a symmetry: its copies as red outlines while Show full
-    // preview is off (the renderer leaves them out then).
-    for c in app.symmetry_copies_outlined() {
-        for (pts, closed) in flatten(&c.page_path(), view) {
-            if pts.len() < 2 {
-                continue;
-            }
-            let mut pts = pts;
-            if closed {
-                if let Some(first) = pts.first().copied() {
-                    pts.push(first);
-                }
-            }
-            painter.add(egui::Shape::line(pts, EStroke::new(1.0, red)));
-        }
-    }
-    // The lines of the symmetry being edited, whatever is selected; a
-    // symmetry merely selected shows none, so after Finish it reads as one
-    // object, as in the reference program.
-    let mut shown: Vec<(Point, f64, u8)> = Vec::new();
-    if let Some((_, center, angle, lines)) = app.edited_symmetry() {
-        if app.settings.symmetry_show_lines {
-            shown.push((center, angle, lines));
-        }
-    }
-    for (center, angle, lines) in shown {
-        let n = lines.clamp(1, tracedraw_core::live::SYMMETRY_MAX_LINES) as usize;
-        let far = 100_000.0 / view.zoom.max(0.01) as f64;
-        for k in 0..n {
-            let a = (angle + 180.0 * k as f64 / n as f64).to_radians();
-            let d = tracedraw_core::geometry::Vec2::new(a.cos(), a.sin());
-            let s0 = view.to_screen(center - d * far);
-            let s1 = view.to_screen(center + d * far);
-            if let Some((c0, c1)) = clip_segment(s0, s1, rect) {
-                dash(painter, c0, c1, blue);
-            }
-        }
-        let c = view.to_screen(center);
-        painter.circle_stroke(c, 5.0, EStroke::new(1.5, blue));
-    }
-    // The turning handles, after a click on a line.
-    for h in app.symmetry_handles() {
-        let q = view.to_screen(h);
-        painter.circle_filled(q, 4.5, Color32::WHITE);
-        painter.circle_stroke(q, 4.5, EStroke::new(1.5, blue));
-    }
-}
-
 /// Interactive Fill on a pattern fill (#3379): the first tile's outline
 /// dashed, its corner as a square and the ends of its bottom and left
 /// sides as round nodes on lines from the corner.
@@ -2257,218 +2141,6 @@ fn draw_fountain_handles(app: &App, painter: &Painter) {
     }
 }
 
-/// Drop Shadow tool: the selected shadow's start handle (white), end
-/// handle (the shadow colour) and the dashed line between them, with the
-/// opacity slider beside it on one side and the feathering slider on the
-/// other. The slider under the pointer or held is filled in the
-/// selection colour and labelled with its value.
-fn draw_shadow_handles(app: &App, painter: &Painter) {
-    use crate::shadow_tool::ShadowHandle;
-    let Some((_, sh, _)) = app.selected_shadow() else {
-        return;
-    };
-    let Some(hs) = app.shown_shadow_handles() else {
-        return;
-    };
-    let view = &app.view;
-    let pos = |h: ShadowHandle| {
-        hs.iter()
-            .find(|(k, _)| *k == h)
-            .map(|(_, p)| view.to_screen(*p))
-    };
-    let (Some(a), Some(z), Some(o), Some(f)) = (
-        pos(ShadowHandle::Start),
-        pos(ShadowHandle::End),
-        pos(ShadowHandle::Opacity),
-        pos(ShadowHandle::Feather),
-    ) else {
-        return;
-    };
-    // The slider being dragged, else the one under the pointer.
-    let lit = match &app.drag {
-        Drag::ShadowHandle { handle, .. } => Some(*handle),
-        Drag::None => app.pointer_page.and_then(|p| app.shadow_handle_at(p)),
-        _ => None,
-    }
-    .filter(|h| matches!(h, ShadowHandle::Opacity | ShadowHandle::Feather));
-    let d = z - a;
-    let len = d.length();
-    if len > 1e-3 {
-        let step = 6.0;
-        let mut t = 0.0;
-        while t < len {
-            let t1 = (t + step * 0.6).min(len);
-            painter.line_segment(
-                [a + d * (t / len), a + d * (t1 / len)],
-                EStroke::new(1.0, Tokens::SELECTION),
-            );
-            t += step;
-        }
-    }
-    // The sliders: a tab on each side of the line, touching it, the
-    // opacity one with the shadow colour at the shadow's opacity, the
-    // feathering one with a soft stripe.
-    let along = if len > 1e-3 {
-        d / len
-    } else {
-        egui::vec2(1.0, 0.0)
-    };
-    let [r, g, bl] = sh.color.to_rgb8();
-    for (h, c) in [(ShadowHandle::Opacity, o), (ShadowHandle::Feather, f)] {
-        let off = crate::shadow_tool::slider_offset(h, a, z);
-        let out = off.normalized();
-        // The tab runs from the line (its inner end) out to 2 * offset.
-        let inner = c - off;
-        let outer = c + off;
-        let half = along * 4.5;
-        let pts = vec![inner - half, inner + half, outer + half, outer - half];
-        let fill = if lit == Some(h) {
-            Tokens::SELECTION
-        } else {
-            Color32::WHITE
-        };
-        painter.add(egui::Shape::convex_polygon(
-            pts,
-            fill,
-            EStroke::new(1.0, Tokens::SELECTION),
-        ));
-        // What the slider sets, drawn inside the outer half of the tab.
-        let mark_a = c + out * 1.5;
-        let mark_b = outer - out * 1.5;
-        match h {
-            ShadowHandle::Opacity => {
-                let alpha = (sh.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-                painter.line_segment(
-                    [mark_a, mark_b],
-                    EStroke::new(
-                        4.0,
-                        Color32::from_rgba_unmultiplied(r, g, bl, alpha.max(40)),
-                    ),
-                );
-            }
-            _ => {
-                for (w, alpha) in [(5.0, 50u8), (3.0, 110), (1.2, 220)] {
-                    painter.line_segment(
-                        [mark_a, mark_b],
-                        EStroke::new(w, Color32::from_rgba_unmultiplied(r, g, bl, alpha)),
-                    );
-                }
-            }
-        }
-        if lit == Some(h) {
-            let (key, value) = match h {
-                ShadowHandle::Opacity => (
-                    "toolbar.opacity",
-                    format!("{:.0} %", sh.opacity.clamp(0.0, 1.0) * 100.0),
-                ),
-                _ => ("toolbar.feathering", format!("{:.1} mm", sh.blur.max(0.0))),
-            };
-            let at = outer + out * 6.0;
-            let anchor = if out.x >= 0.0 {
-                egui::Align2::LEFT_CENTER
-            } else {
-                egui::Align2::RIGHT_CENTER
-            };
-            let text = format!("{}: {value}", crate::i18n::tr(key));
-            let font = egui::FontId::proportional(11.0);
-            let galley = painter.layout_no_wrap(text, font, Tokens::text());
-            let rect = anchor.anchor_size(at, galley.size()).expand(3.0);
-            painter.rect_filled(rect, 2.0, Tokens::panel());
-            painter.rect_stroke(
-                rect,
-                2.0,
-                EStroke::new(1.0, Tokens::SELECTION),
-                egui::StrokeKind::Inside,
-            );
-            painter.galley(rect.min + egui::vec2(3.0, 3.0), galley, Tokens::text());
-        }
-    }
-    for (c, fill) in [(a, Color32::WHITE), (z, Color32::from_rgb(r, g, bl))] {
-        let side = crate::shadow_tool::HANDLE_SIDE_PX;
-        let rect = ERect::from_center_size(c, egui::vec2(side, side));
-        painter.rect_filled(rect, 0.0, fill);
-        painter.rect_stroke(
-            rect,
-            0.0,
-            EStroke::new(1.0, Tokens::SELECTION),
-            egui::StrokeKind::Outside,
-        );
-    }
-}
-
-/// Drop Shadow tool, nothing held: the edge of the object under the
-/// pointer (or just outside it) that a drag from there stands a
-/// perspective shadow on, marked with a thick bar along that edge, so a
-/// shadow from the bottom, top, left or right is easy to find. Nothing
-/// shows in the middle of an object, where a drag lies the shadow flat.
-fn draw_shadow_edge_hint(app: &App, painter: &Painter) {
-    use tracedraw_core::shadow::ShadowEdge;
-    if app.tool != Tool::DropShadow || !matches!(app.drag, Drag::None) {
-        return;
-    }
-    let Some(p) = app.pointer_page else {
-        return;
-    };
-    let Some((b, edge)) = app.shadow_edge_hint(p) else {
-        return;
-    };
-    let (u, v) = match edge {
-        ShadowEdge::Bottom => (Point::new(b.x0, b.y0), Point::new(b.x1, b.y0)),
-        ShadowEdge::Top => (Point::new(b.x0, b.y1), Point::new(b.x1, b.y1)),
-        ShadowEdge::Left => (Point::new(b.x0, b.y0), Point::new(b.x0, b.y1)),
-        ShadowEdge::Right => (Point::new(b.x1, b.y0), Point::new(b.x1, b.y1)),
-    };
-    let (u, v) = (app.view.to_screen(u), app.view.to_screen(v));
-    painter.line_segment([u, v], EStroke::new(5.0, Color32::WHITE));
-    painter.line_segment([u, v], EStroke::new(3.0, Tokens::SELECTION));
-}
-
-/// Contour tool: the selected contour's line from the object's edge, the
-/// offset handle (a square) at its end and the steps handle (a bar across
-/// it) at the first step; plain segments and small shapes (#1265).
-fn draw_contour_handles(app: &App, painter: &Painter) {
-    let Some(h) = app.contour_handles() else {
-        return;
-    };
-    let view = &app.view;
-    let (a, z) = (view.to_screen(h.anchor), view.to_screen(h.end));
-    haloed_polyline(painter, &[a, z], false, Tokens::SELECTION);
-    let held =
-        |k: crate::contour_tool::ContourHandle| app.contour_handle_drag.map(|(d, _)| d) == Some(k);
-    // Large enough to take by touch, larger with a larger node size
-    // (#2731).
-    let side = crate::contour_tool::HANDLE_SIDE_PX.max(app.settings.nodes.size.px() + 2.0);
-    if let Some(q) = h.steps {
-        let q = view.to_screen(q);
-        let fill = if held(crate::contour_tool::ContourHandle::Steps) {
-            Tokens::SELECTION
-        } else {
-            Color32::WHITE
-        };
-        let rect = ERect::from_center_size(q, egui::vec2(side * 0.6, side + 4.0));
-        painter.rect_filled(rect, 1.0, fill);
-        painter.rect_stroke(
-            rect,
-            1.0,
-            EStroke::new(1.0, Tokens::SELECTION),
-            egui::StrokeKind::Outside,
-        );
-    }
-    let fill = if held(crate::contour_tool::ContourHandle::Offset) {
-        Tokens::SELECTION
-    } else {
-        Color32::WHITE
-    };
-    let rect = ERect::from_center_size(z, egui::vec2(side, side));
-    painter.rect_filled(rect, 0.0, fill);
-    painter.rect_stroke(
-        rect,
-        0.0,
-        EStroke::new(1.0, Tokens::SELECTION),
-        egui::StrokeKind::Outside,
-    );
-}
-
 /// Pick tool, a live Fit Objects to Path selected: a diamond on the
 /// second object's point on the path (the spacing) and, under the path's
 /// middle, a ring joined to a dot there (the turn of all the objects);
@@ -2515,43 +2187,6 @@ fn draw_live_fit_handles(app: &App, painter: &Painter) {
     if let Some(d) = dragged.filter(|d| !d.shown.is_empty()) {
         if let Some(at) = painter.ctx().pointer_latest_pos() {
             crate::corner_widgets::tag(painter, at + egui::vec2(14.0, 14.0), &d.shown);
-        }
-    }
-}
-
-/// Block Shadow and Inner Shadow tools: the selected shadow's line from
-/// the object's middle and the square at its end (#1280), filled while it
-/// is dragged.
-/// The handles of the selected object's Grid effect: round ones for the
-/// gaps, a diamond for the row shift, a square one for how many cells.
-fn draw_grid_handles(app: &App, painter: &Painter) {
-    use crate::grid_handles::GridHandle;
-    let view = &app.view;
-    let line = EStroke::new(1.5, Tokens::SELECTION);
-    for (h, at) in app.grid_handles() {
-        let q = view.to_screen(at);
-        let held = matches!(&app.drag, Drag::GridHandle { handle, .. } if *handle == h);
-        let fill = if held { Tokens::SELECTION } else { Color32::WHITE };
-        match h {
-            GridHandle::GapX | GridHandle::GapY => {
-                painter.circle_filled(q, 4.5, fill);
-                painter.circle_stroke(q, 4.5, line);
-            }
-            // The row shift: a diamond, apart from the gaps (#4624).
-            GridHandle::Shift => {
-                let pts = vec![
-                    q + egui::vec2(0.0, -5.5),
-                    q + egui::vec2(5.5, 0.0),
-                    q + egui::vec2(0.0, 5.5),
-                    q + egui::vec2(-5.5, 0.0),
-                ];
-                painter.add(egui::Shape::convex_polygon(pts, fill, line));
-            }
-            GridHandle::Count => {
-                let r = ERect::from_center_size(q, egui::vec2(8.0, 8.0));
-                painter.rect_filled(r, 0.0, fill);
-                painter.rect_stroke(r, 0.0, line, egui::StrokeKind::Outside);
-            }
         }
     }
 }
@@ -2604,104 +2239,6 @@ fn draw_grid_axis_controls(app: &App, painter: &Painter) {
     painter.circle_filled(o, 5.5, fill);
     painter.circle_stroke(o, 5.5, EStroke::new(1.5, Tokens::SELECTION));
     painter.circle_filled(o, 1.5, Tokens::SELECTION);
-}
-
-fn draw_offset_shadow_handle(app: &App, painter: &Painter) {
-    let Some(h) = app.offset_shadow_handle() else {
-        return;
-    };
-    let view = &app.view;
-    let (a, z) = (view.to_screen(h.mid), view.to_screen(h.end));
-    haloed_polyline(painter, &[a, z], false, Tokens::SELECTION);
-    let fill = if matches!(app.drag, Drag::OffsetShadow { .. }) {
-        Tokens::SELECTION
-    } else {
-        Color32::WHITE
-    };
-    let side = crate::shadow_tool::HANDLE_SIDE_PX - 2.0;
-    let rect = ERect::from_center_size(z, egui::vec2(side, side));
-    painter.rect_filled(rect, 0.0, fill);
-    painter.rect_stroke(
-        rect,
-        0.0,
-        EStroke::new(1.0, Tokens::SELECTION),
-        egui::StrokeKind::Outside,
-    );
-}
-
-/// Blend tool: the selected blend's start and end squares, the line
-/// between them and the object (above) and colour (below) acceleration
-/// sliders on it, plain segments and small shapes (#965).
-fn draw_blend_controls(app: &App, painter: &Painter) {
-    use crate::blend_tool::{screen_normal, BlendHandle, SLIDER_OFFSET_PX};
-    // Not while a new blend is being dragged out.
-    if app.tool != Tool::Blend || matches!(app.drag, Drag::Connector { .. }) {
-        return;
-    }
-    let Some(c) = app.blend_controls() else {
-        return;
-    };
-    let view = &app.view;
-    let (a, z) = (view.to_screen(c.start), view.to_screen(c.end));
-    let line: Vec<egui::Pos2> = c.line_points().into_iter().map(|q| view.to_screen(q)).collect();
-    haloed_polyline(painter, &line, false, Tokens::SELECTION);
-    let n = screen_normal(a, z);
-    if (z - a).length() >= 14.0 {
-        let along = (z - a).normalized();
-        for (h, side) in [(BlendHandle::Objects, 1.0), (BlendHandle::Colors, -1.0)] {
-            let o = view.to_screen(c.slider_point(h));
-            // A triangle pointing at the line from its side.
-            let tip = o + n * side * 1.0;
-            let base = o + n * side * (SLIDER_OFFSET_PX + 5.0);
-            let pts = vec![tip, base + along * 4.5, base - along * 4.5];
-            let fill = if app.blend_handle_drag == Some(h) {
-                Tokens::SELECTION
-            } else {
-                Color32::WHITE
-            };
-            painter.add(egui::Shape::convex_polygon(
-                pts,
-                fill,
-                EStroke::new(1.0, Tokens::SELECTION),
-            ));
-        }
-    }
-    // The round bend handle in the middle of the line.
-    if c.can_bend && (z - a).length() >= 14.0 {
-        let m = view.to_screen(c.bend_point());
-        let fill = if app.blend_handle_drag == Some(BlendHandle::Bend) {
-            Tokens::SELECTION
-        } else {
-            Color32::WHITE
-        };
-        painter.circle(m, 3.5, fill, EStroke::new(1.0, Tokens::SELECTION));
-    }
-    for (h, p) in [(BlendHandle::Start, a), (BlendHandle::End, z)] {
-        let rect = ERect::from_center_size(p, egui::vec2(9.0, 9.0));
-        // The square being dragged is filled in the selection colour.
-        let fill = if app.blend_handle_drag == Some(h) {
-            Tokens::SELECTION
-        } else {
-            Color32::WHITE
-        };
-        painter.rect_filled(rect, 0.0, fill);
-        painter.rect_stroke(
-            rect,
-            0.0,
-            EStroke::new(1.0, Tokens::SELECTION),
-            egui::StrokeKind::Outside,
-        );
-    }
-    // The end square is crossed, as the start one is plain.
-    let r = 3.5;
-    painter.line_segment(
-        [z + egui::vec2(-r, -r), z + egui::vec2(r, r)],
-        EStroke::new(1.0, Tokens::SELECTION),
-    );
-    painter.line_segment(
-        [z + egui::vec2(-r, r), z + egui::vec2(r, -r)],
-        EStroke::new(1.0, Tokens::SELECTION),
-    );
 }
 
 fn draw_anchors(app: &App, painter: &Painter) {
@@ -2964,40 +2501,6 @@ fn draw_table_cells(app: &App, painter: &Painter) {
     }
 }
 
-/// The selection's outline moved by `t`: a blue line on a white halo, so it
-/// reads on any background (two light lines on a dark one).
-/// The outlines of the mirrored copies `s` (in page space) and the
-/// objects inside it draw with their symmetries, but the one `edited`.
-fn symmetry_copy_paths(
-    s: &tracedraw_core::Shape,
-    edited: Option<tracedraw_core::ShapeId>,
-    out: &mut Vec<BezPath>,
-) {
-    use tracedraw_core::live::Effect;
-    if edited != Some(s.id)
-        && s.effects
-            .iter()
-            .any(|e| matches!(e, Effect::Symmetry { .. }))
-    {
-        let mut only = s.clone();
-        only.effects
-            .retain(|e| matches!(e, Effect::Symmetry { .. }));
-        out.extend(
-            tracedraw_core::live::evaluate(&only)
-                .above
-                .iter()
-                .map(|c| c.page_path()),
-        );
-    }
-    if let ShapeKind::Group { children } = &s.kind {
-        for c in children {
-            let mut c = c.clone();
-            c.transform_by(s.transform);
-            symmetry_copy_paths(&c, edited, out);
-        }
-    }
-}
-
 /// The selection's box where the transform started (the objects stay
 /// there until the release), in dashes: with Show objects while
 /// transforming the objects move and the frame stays (#3949).
@@ -3101,7 +2604,6 @@ pub fn transform_outline_paths(app: &App, s: &tracedraw_core::Shape, t: Affine) 
         None if holds_outline_warp(&moved) => warped_outlines(&moved, &mut paths),
         None => paths.push(s.page_path_after(t)),
     }
-    symmetry_copy_paths(&moved, app.symmetry_edit, &mut paths);
     paths
 }
 
@@ -3379,7 +2881,7 @@ fn draw_selection(app: &App, painter: &Painter, preview: Option<Affine>) {
         }
     }
     // The Mesh Fill tool's box or freehand loop over mesh nodes.
-    if matches!(app.tool, Tool::MeshFill | Tool::Envelope) {
+    if app.tool == Tool::MeshFill {
         draw_node_marquees(app, painter);
     }
     // While text is typed or edited only the text and its cursor show;
@@ -3387,9 +2889,8 @@ fn draw_selection(app: &App, painter: &Painter, preview: Option<Affine>) {
     if app.text_edit.is_some() {
         return;
     }
-    // The Envelope tool shows the frames instead (`ui::envelope_ui`), the
-    // Mesh Fill tool the grids.
-    if matches!(app.tool, Tool::Envelope | Tool::MeshFill) {
+    // The Mesh Fill tool shows the grids.
+    if app.tool == Tool::MeshFill {
         return;
     }
     // Options > Display > Hide bounding box for curve tools.
@@ -3415,23 +2916,7 @@ fn draw_selection(app: &App, painter: &Painter, preview: Option<Affine>) {
     // Every tool shows the selection handles and the centre marker right
     // after a shape is drawn; only the Pick tools switch to the rotate and
     // skew arrows.
-    let pick = matches!(
-        app.tool,
-        Tool::Pick | Tool::FreeformPick | Tool::InteractiveFill | Tool::Text
-    );
-    // A drop shadow chosen on its own: its box, to its feathered edge,
-    // and not the object's (#2545). The box has no handles: they did
-    // nothing, and a drag on the shadow moves it (#2711).
-    if let Some(shadow) = app.picked_shadow_bounds().filter(|_| pick) {
-        let r = view.rect_to_screen(shadow);
-        painter.rect_stroke(
-            r,
-            0.0,
-            EStroke::new(1.0, Color32::from_rgb(0, 120, 215)),
-            epaint::StrokeKind::Middle,
-        );
-        return;
-    }
+    let pick = matches!(app.tool, Tool::Pick | Tool::InteractiveFill | Tool::Text);
     if pick {
         draw_clip_contents_outline(app, painter, preview);
         draw_clip_frame_outline(app, painter, preview);
@@ -3479,7 +2964,7 @@ fn draw_selection(app: &App, painter: &Painter, preview: Option<Affine>) {
     // Node marks: for one selected shape show every node, so the points
     // that define its outline are visible. For multiple shapes retain the
     // first-node marks used to tell the objects apart (#1145).
-    if matches!(app.tool, Tool::Pick | Tool::FreeformPick) {
+    if app.tool == Tool::Pick {
         for p in pick_node_marks(&shapes, app.settings.nodes.mark_every_node) {
             let p = view.to_screen(match preview {
                 Some(t) => t * p,
@@ -6066,80 +5551,26 @@ pub fn draw_effect_nodes(app: &App, painter: &Painter) {
         crate::tools::Tool::Shape
             | crate::tools::Tool::MeshFill
             | crate::tools::Tool::InteractiveFill
-            | crate::tools::Tool::Envelope
     ) {
         if let Ok(mut cache) = app.mesh_grid_cache.try_borrow_mut() {
             *cache = MeshGridCache::default();
         }
         return;
     }
-    // The Envelope tool edits only a mesh envelope's grid.
-    let envelope_tool = app.tool == crate::tools::Tool::Envelope;
     let shapes = app.selected_rc();
     let Ok(mut mesh_grids) = app.mesh_grid_cache.try_borrow_mut() else {
         return;
     };
     mesh_grids.update(&shapes, &app.view);
     for s in shapes.iter() {
-        let mut nodes = crate::interaction2::effect_nodes(s);
-        if envelope_tool {
-            nodes.retain(|(i, _)| crate::interaction2::is_mesh_envelope_node(*i));
-        }
+        let nodes = crate::interaction2::effect_nodes(s);
         if nodes.is_empty() {
             continue;
         }
         let blue = egui::Color32::from_rgb(40, 110, 220);
-        // The perspective frame (envelopes: `ui::envelope_ui`).
-        let persp: Vec<egui::Pos2> = nodes
-            .iter()
-            .filter(|(i, _)| (100..104).contains(i))
-            .map(|(_, p)| app.view.to_screen(*p))
-            .collect();
-        if persp.len() == 4 && !envelope_tool {
-            let mut pts = persp.clone();
-            pts.push(persp[0]);
-            painter.add(egui::Shape::line(pts, egui::Stroke::new(1.0, blue)));
-        }
-        // The mesh envelope's grid lines, bent as the mesh bends them.
-        let mesh_env = s.effects.iter().enumerate().rev().find_map(|(at, e)| match e {
-            tracedraw_core::live::Effect::MeshEnvelope { cols, rows, points } => {
-                Some((at, *cols, *rows, points))
-            }
-            _ => None,
-        });
-        if let Some((at, cols, rows, points)) = mesh_env {
-            use tracedraw_core::geometry::Point;
-            let b = tracedraw_core::live::warp_box(s, at);
-            let grid = |c: f64, r: f64| {
-                Point::new(
-                    b.x0 + b.width() * c / cols.max(1) as f64,
-                    b.y0 + b.height() * r / rows.max(1) as f64,
-                )
-            };
-            let line = |a: Point, z: Point| {
-                let pts: Vec<egui::Pos2> = (0..=8)
-                    .map(|i| a.lerp(z, i as f64 / 8.0))
-                    .map(|q| tracedraw_core::envelope::mesh_point(points, cols, rows, b, q))
-                    .map(|q| app.view.to_screen(s.transform * q))
-                    .collect();
-                painter.add(egui::Shape::line(pts, egui::Stroke::new(1.0, blue)));
-            };
-            for r in 0..=rows {
-                for c in 0..cols {
-                    line(grid(c as f64, r as f64), grid(c as f64 + 1.0, r as f64));
-                }
-            }
-            for c in 0..=cols {
-                for r in 0..rows {
-                    line(grid(c as f64, r as f64), grid(c as f64, r as f64 + 1.0));
-                }
-            }
-        }
         // Mesh grid lines follow the curves at this zoom; straight edges
         // remain one segment, even when another edge in the mesh bends.
-        if !envelope_tool {
-            mesh_grids.draw(s.id, painter, app.view.origin, blue);
-        }
+        mesh_grids.draw(s.id, painter, app.view.origin, blue);
         // The selected mesh node's handles: one on each grid line leaving
         // it, dragged to bend the line (discussion #2073).
         if let Some((_, i)) = app.selected_mesh_node().filter(|(id, _)| *id == s.id) {

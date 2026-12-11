@@ -29,85 +29,27 @@ fn center(app: &App, id: ShapeId) -> Point {
     app.doc().find_shape(id).expect("shape").bounds().center()
 }
 
-#[test]
-fn the_blend_tool_blends_two_texts_and_a_text_with_a_shape() {
-    let mut app = App::headless();
-    let a = text(&mut app, Point::new(20.0, 200.0), "ABC");
-    let b = text(&mut app, Point::new(120.0, 120.0), "XYZ");
-    // A press on a letter of the first text, a release on the second.
-    app.selection = vec![a, b];
-    let (sa, sb) = (center(&app, a), center(&app, b));
-    assert!(
-        app.hit_test_inside(sa).is_some(),
-        "the text is hit at {sa:?}"
+fn apply_arch_envelope(app: &mut App, id: ShapeId) {
+    let b = app.doc().find_shape(id).expect("shape").bounds();
+    let mut f = tracedraw_core::envelope::Frame::around(b);
+    let h = b.height();
+    f.move_node(
+        5,
+        Vec2::new(0.0, h * 0.3),
+        tracedraw_core::envelope::Mode::SingleArc,
     );
-    app.tool = crate::tools::Tool::Blend;
-    app.drag = crate::app::Drag::Connector {
-        from: app.hit_test_inside(sa).expect("start"),
-        start: sa,
-        current: sb,
-    };
-    app.end_drag();
-    let blended = app.doc().find_shape(a).expect("a").clone();
-    assert!(
-        blended
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::Blend { .. })),
-        "{:?}",
-        blended.effects
-    );
-    let ev = tracedraw_core::live::evaluate(&blended);
-    let steps: Vec<_> = ev.below.iter().chain(&ev.above).collect();
-    assert!(!steps.is_empty(), "the blend draws its steps");
-    // Each step keeps the letters apart (one outline part or more per
-    // letter) and about the texts' size, not a tangle of one outline.
-    let width = |id: ShapeId| app.doc().find_shape(id).expect("text").bounds().width();
-    let (wa, wb) = (width(a), width(b));
-    for s in steps {
-        let path = s.page_path();
-        let r = path.bounding_box();
-        assert!(
-            tracedraw_core::effects::subpaths(&path).len() >= 3,
-            "{} parts",
-            tracedraw_core::effects::subpaths(&path).len()
-        );
-        assert!(r.width() > wa.min(wb) * 0.7, "{r:?} vs {wa} {wb}");
-    }
-    // A text and a rectangle.
-    let r = app
-        .new_shape(ShapeKind::Rect {
-            rect: Rect::new(150.0, 30.0, 180.0, 60.0),
-            radius: 0.0,
-            corners: None,
-        })
-        .expect("rect");
-    app.selection = vec![b, r];
-    app.blend_selection(5, 0.0, 0.0, 0.0);
-    let s = app.doc().find_shape(b).expect("b").clone();
-    let ev = tracedraw_core::live::evaluate(&s);
-    assert_eq!(ev.below.len() + ev.above.len(), 5);
-}
-
-#[test]
-fn text_can_be_extruded() {
-    let mut app = App::headless();
-    app.tool = crate::tools::Tool::Extrude;
-    let id = text(&mut app, Point::new(40.0, 150.0), "3D");
-    let c = center(&app, id);
-    assert!(app.begin_extrude(c), "the extrusion starts on the text");
-    app.drag_extrude(Point::new(c.x + 30.0, c.y + 20.0));
-    app.extrude_drag = None;
-    let s = app.doc().find_shape(id).expect("text").clone();
-    assert!(
-        s.effects
-            .iter()
-            .any(|e| matches!(e, Effect::Extrude { .. })),
-        "{:?}",
-        s.effects
-    );
-    let ev = tracedraw_core::live::evaluate(&s);
-    assert!(!ev.below.is_empty(), "the sides are drawn behind the text");
+    f.reshape_side(2, tracedraw_core::envelope::Mode::SingleArc);
+    app.run(tracedraw_core::Command::SetEffects {
+        shape: id,
+        effects: vec![Effect::Envelope {
+            nodes: f.nodes,
+            keep_lines: false,
+            handles: f.handles,
+            corners: f.corners.to_vec(),
+            mapping: Default::default(),
+            reference: None,
+        }],
+    });
 }
 
 #[test]
@@ -347,7 +289,7 @@ fn convert_to_curves_bakes_the_envelope_of_text() {
     let mut app = App::headless();
     let id = text(&mut app, Point::new(20.0, 100.0), "ABC");
     app.select(vec![id]);
-    app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+    apply_arch_envelope(&mut app, id);
     let drawn = drawn_bounds(&app, &[id]);
     app.convert_to_curves();
     let s = app.doc().shape_on_page(id).expect("shape");
@@ -390,7 +332,7 @@ fn an_envelope_keeps_the_colours_of_the_letters() {
         kind: kind.clone(),
     });
     app.select(vec![id]);
-    app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+    apply_arch_envelope(&mut app, id);
     let s = app.doc().find_shape(id).expect("text").clone();
     let ev = tracedraw_core::live::evaluate(&s);
     let ShapeKind::Group { children } = &ev.main.kind else {
@@ -440,7 +382,7 @@ fn break_apart_bakes_the_envelope_into_letter_curves() {
     let mut app = App::headless();
     let id = text(&mut app, Point::new(20.0, 100.0), "OBO");
     app.select(vec![id]);
-    app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+    apply_arch_envelope(&mut app, id);
     let drawn = drawn_bounds(&app, &[id]);
     app.break_apart();
     let pieces = app.selection.clone();
@@ -500,7 +442,7 @@ fn baked_envelopes_are_fitted_with_few_curves() {
     for break_apart in [false, true] {
         let id = text(&mut app, Point::new(20.0, 160.0), "ABC");
         app.select(vec![id]);
-        app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+        apply_arch_envelope(&mut app, id);
         let drawn = drawn_bounds(&app, &[id]);
         if break_apart {
             app.break_apart();
@@ -536,7 +478,7 @@ fn break_apart_keeps_the_hole_of_a_single_warped_letter() {
     let mut app = App::headless();
     let id = text(&mut app, Point::new(20.0, 100.0), "O");
     app.select(vec![id]);
-    app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+    apply_arch_envelope(&mut app, id);
     app.break_apart();
     assert_eq!(app.selection, vec![id]);
     let s = app.doc().find_shape(id).expect("piece");
@@ -563,7 +505,7 @@ fn breaking_several_warped_texts_keeps_the_stacking_order() {
     let high = text(&mut app, Point::new(20.0, 160.0), "DE");
     for id in [low, high] {
         app.select(vec![id]);
-        app.apply_envelope_preset(crate::envelope_edit::Preset::Arch);
+        apply_arch_envelope(&mut app, id);
     }
     app.select(vec![low, high]);
     app.break_apart();
@@ -629,347 +571,6 @@ fn frame_times_converting_long_text() {
             t.elapsed()
         );
     }
-}
-
-/// One frame of the whole window with `events`.
-fn frame(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) {
-    let input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(1600.0, 1000.0),
-        )),
-        events,
-        ..Default::default()
-    };
-    let mut out = ctx.run_ui(input, |ui| crate::ui::root(app, ui));
-    out.textures_delta.clear();
-}
-
-fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
-    egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    }
-}
-
-fn click(ctx: &egui::Context, app: &mut App, at: egui::Pos2) {
-    frame(ctx, app, vec![egui::Event::PointerMoved(at)]);
-    frame(ctx, app, vec![press(at, true)]);
-    frame(ctx, app, vec![press(at, false)]);
-    // Past the double-click time, so the next click is one of its own.
-    for _ in 0..20 {
-        frame(ctx, app, Vec::new());
-    }
-}
-
-fn drag(ctx: &egui::Context, app: &mut App, from: egui::Pos2, to: egui::Pos2) {
-    frame(ctx, app, vec![egui::Event::PointerMoved(from)]);
-    frame(ctx, app, vec![press(from, true)]);
-    for i in 1..=6 {
-        let p = from + (to - from) * (i as f32 / 6.0);
-        frame(ctx, app, vec![egui::Event::PointerMoved(p)]);
-    }
-    frame(ctx, app, vec![press(to, false)]);
-    frame(ctx, app, Vec::new());
-}
-
-fn blend_of(app: &App, id: ShapeId) -> Option<Effect> {
-    app.doc()
-        .find_shape(id)?
-        .effects
-        .iter()
-        .find(|e| matches!(e, Effect::Blend { .. }))
-        .cloned()
-}
-
-/// The Blend tool on a blend of two texts, in the window: a click on
-/// either text picks the blend and shows its controls on the canvas;
-/// dragging the object slider toward the start bunches the steps there,
-/// the colour slider stays, the end stays the end, and each drag is one
-/// undo step (#965).
-#[test]
-fn the_blend_tool_picks_a_text_blend_and_its_sliders_tune_it() {
-    use crate::blend_tool::{screen_normal, BlendHandle, SLIDER_OFFSET_PX};
-    let ctx = crate::theme::ui_context();
-    let mut app = App::headless();
-    app.show_welcome = false;
-    let a = text(&mut app, Point::new(30.0, 150.0), "A");
-    let b = text(&mut app, Point::new(150.0, 150.0), "A");
-    app.run(tracedraw_core::Command::SetFill {
-        shapes: vec![b],
-        fill: Fill::Solid(Color::rgb8(0, 160, 80)),
-    });
-    app.selection = vec![a, b];
-    app.blend_selection(20, 0.0, 0.0, 0.0);
-    assert!(blend_of(&app, a).is_some());
-    app.set_tool(crate::tools::Tool::Blend);
-    app.select(Vec::new());
-    for _ in 0..3 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    app.zoom_to_page();
-    for _ in 0..2 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    assert_eq!(app.blend_controls(), None, "nothing selected");
-
-    // A click on the end text picks the blend.
-    let on_b = app.view.to_screen(center(&app, b));
-    click(&ctx, &mut app, on_b);
-    assert_eq!(app.selection, vec![b]);
-    let c = app.blend_controls().expect("the blend's controls");
-    assert_eq!(c.shape, a);
-    // A click on empty space lets go; one on the start text picks it.
-    let empty = app.view.to_screen(Point::new(100.0, 40.0));
-    click(&ctx, &mut app, empty);
-    assert_eq!(app.blend_controls(), None);
-    let on_a = app.view.to_screen(center(&app, a));
-    click(&ctx, &mut app, on_a);
-    assert_eq!(app.selection, vec![a]);
-    let c = app.blend_controls().expect("the blend's controls");
-    assert!((c.start - center(&app, a)).hypot() < 1e-6);
-    assert!((c.end - center(&app, b)).hypot() < 1e-6);
-
-    // The object slider, above the line, dragged to 30 % of the way.
-    let (sa, sb) = (app.view.to_screen(c.start), app.view.to_screen(c.end));
-    let n = screen_normal(sa, sb) * SLIDER_OFFSET_PX;
-    let grab = app.view.to_screen(c.slider_point(BlendHandle::Objects)) + n;
-    assert_eq!(
-        app.blend_handle_at(app.view.to_page(grab)),
-        Some(BlendHandle::Objects)
-    );
-    let undo_before = app.engine.history_labels().0.len();
-    drag(&ctx, &mut app, grab, sa + (sb - sa) * 0.3 + n);
-    let Some(Effect::Blend {
-        accel_objects,
-        accel_colors,
-        end_id,
-        steps,
-        ..
-    }) = blend_of(&app, a)
-    else {
-        panic!("still a blend");
-    };
-    // (The middle step 30 % of the way: about 0.28 on the files' curve,
-    // #1192.)
-    assert!(accel_objects > 0.2, "{accel_objects}");
-    assert_eq!(accel_colors, 0.0);
-    assert_eq!((end_id, steps), (Some(b), 20));
-    assert_eq!(app.selection, vec![a], "the blend stays selected");
-    assert_eq!(app.engine.history_labels().0.len(), undo_before + 1);
-    // The bar shows the new value.
-    assert_eq!(app.blend_accel_objects, accel_objects);
-    // The steps follow: the middle one now nearer the start.
-    let s = app.doc().find_shape(a).expect("a").clone();
-    let ev = tracedraw_core::live::evaluate(&s);
-    let mut xs: Vec<f64> = ev
-        .below
-        .iter()
-        .chain(&ev.above)
-        .map(|s| s.page_path().bounding_box().center().x)
-        .collect();
-    xs.sort_by(f64::total_cmp);
-    let middle = xs[xs.len() / 2];
-    assert!(middle < (c.start.x + c.end.x) / 2.0 - 5.0, "{middle}");
-
-    // The colour slider, below the line, toward the end.
-    let c = app.blend_controls().expect("controls");
-    let grab = app.view.to_screen(c.slider_point(BlendHandle::Colors)) - n;
-    assert_eq!(
-        app.blend_handle_at(app.view.to_page(grab)),
-        Some(BlendHandle::Colors)
-    );
-    drag(&ctx, &mut app, grab, sa + (sb - sa) * 0.7 - n);
-    let Some(Effect::Blend {
-        accel_objects: o2,
-        accel_colors,
-        ..
-    }) = blend_of(&app, a)
-    else {
-        panic!("still a blend");
-    };
-    assert!(accel_colors < -0.2, "{accel_colors}");
-    assert_eq!(o2, accel_objects, "the object slider stays");
-    assert_eq!(app.engine.history_labels().0.len(), undo_before + 2);
-}
-
-/// The squares at the ends of a text blend's line, with the Blend tool
-/// A colour dropped on a square of the blend in hand becomes the fill
-/// of that end's object, the start or the end, in one undo step, and
-/// the selection stays; off the squares the drop goes on as before
-/// (#965, the reporter's third request).
-#[test]
-fn a_colour_dropped_on_a_blend_s_square_fills_that_end() {
-    use tracedraw_core::{Color, Fill};
-    let ctx = crate::theme::ui_context();
-    let mut app = App::headless();
-    app.show_welcome = false;
-    let a = text(&mut app, Point::new(30.0, 150.0), "A");
-    let b = text(&mut app, Point::new(150.0, 150.0), "A");
-    app.selection = vec![a, b];
-    app.blend_selection(20, 0.0, 0.0, 0.0);
-    app.set_tool(crate::tools::Tool::Blend);
-    app.select(Vec::new());
-    for _ in 0..3 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    app.zoom_to_page();
-    for _ in 0..2 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    let on_a = app.view.to_screen(center(&app, a));
-    click(&ctx, &mut app, on_a);
-    let ctl = app.blend_controls().expect("the blend's controls");
-    assert_eq!(app.blend_end_object_at(ctl.start), Some(a));
-    assert_eq!(app.blend_end_object_at(ctl.end), Some(b));
-    let fill = |app: &App, id| app.doc().find_shape(id).expect("shape").fill.clone();
-    let (red, green) = (Color::rgb8(220, 20, 20), Color::rgb8(20, 180, 20));
-    let selection = app.selection.clone();
-    let steps = app.engine.history_labels().0.len();
-    assert!(app.drop_color(Some(red), app.view.to_screen(ctl.end)));
-    assert_eq!(fill(&app, b), Fill::Solid(red));
-    assert_ne!(fill(&app, a), Fill::Solid(red));
-    assert_eq!(app.engine.history_labels().0.len(), steps + 1);
-    assert!(app.drop_color(Some(green), app.view.to_screen(ctl.start)));
-    assert_eq!(fill(&app, a), Fill::Solid(green));
-    assert_eq!(fill(&app, b), Fill::Solid(red));
-    assert_eq!(app.selection, selection);
-    // With another tool the squares are not there to take a colour.
-    app.set_tool(crate::tools::Tool::Pick);
-    assert_eq!(app.blend_end_object_at(ctl.end), None);
-}
-
-/// in the window (#965, the reporter's second request): dragging the end
-/// square to empty space moves the end text, so the blend changes its
-/// direction, in one undo step; dropped on another text it makes that
-/// text the end; the start square dropped on a text moves the blend to
-/// it, the old start staying a plain text.
-#[test]
-fn the_blend_tool_s_end_squares_move_and_pick_the_end_objects() {
-    use crate::blend_tool::BlendHandle;
-    let ctx = crate::theme::ui_context();
-    let mut app = App::headless();
-    app.show_welcome = false;
-    let a = text(&mut app, Point::new(30.0, 150.0), "A");
-    let b = text(&mut app, Point::new(150.0, 150.0), "A");
-    let c = text(&mut app, Point::new(150.0, 60.0), "A");
-    let d = text(&mut app, Point::new(30.0, 60.0), "A");
-    app.selection = vec![a, b];
-    app.blend_selection(20, 0.0, 0.0, 0.0);
-    app.set_tool(crate::tools::Tool::Blend);
-    app.select(Vec::new());
-    for _ in 0..3 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    app.zoom_to_page();
-    for _ in 0..2 {
-        frame(&ctx, &mut app, Vec::new());
-    }
-    // A click on the text picks the blend and its controls.
-    let on_a = app.view.to_screen(center(&app, a));
-    click(&ctx, &mut app, on_a);
-    let ctl = app.blend_controls().expect("the blend's controls");
-    assert_eq!(ctl.shape, a);
-    let end_before = center(&app, b);
-    let grab = app.view.to_screen(ctl.end);
-    assert_eq!(app.blend_handle_at(ctl.end), Some(BlendHandle::End));
-    assert_eq!(app.blend_handle_at(ctl.start), Some(BlendHandle::Start));
-
-    // The end square dragged 40 mm to the right, onto empty page: the end
-    // text moves with it and the line follows.
-    let undo_before = app.engine.history_labels().0.len();
-    let to = app.view.to_screen(ctl.end + Vec2::new(40.0, 0.0));
-    drag(&ctx, &mut app, grab, to);
-    let moved = center(&app, b);
-    assert!((moved.x - end_before.x - 40.0).abs() < 1.0, "{moved:?}");
-    assert!((moved.y - end_before.y).abs() < 1.0, "{moved:?}");
-    let ctl = app.blend_controls().expect("controls");
-    assert!((ctl.end - moved).hypot() < 1e-6);
-    assert_eq!(app.engine.history_labels().0.len(), undo_before + 1);
-    assert!(matches!(blend_of(&app, a), Some(Effect::Blend { end_id: Some(id), .. }) if id == b));
-
-    // The end square dropped on the third text: that text becomes the
-    // end, the second text stays where it was.
-    let grab = app.view.to_screen(ctl.end);
-    let on_c = app.view.to_screen(center(&app, c));
-    drag(&ctx, &mut app, grab, on_c);
-    let Some(Effect::Blend { end_id, steps, .. }) = blend_of(&app, a) else {
-        panic!("still a blend");
-    };
-    assert_eq!((end_id, steps), (Some(c), 20));
-    assert!(
-        (center(&app, b) - moved).hypot() < 1e-6,
-        "the old end stays"
-    );
-    assert!((center(&app, c) - Point::new(150.0, 60.0)).hypot() > 0.0);
-    let ctl = app.blend_controls().expect("controls");
-    assert!((ctl.end - center(&app, c)).hypot() < 1e-6);
-    assert_eq!(app.selection, vec![a]);
-
-    // The start square dropped on the fourth text: the blend moves to it.
-    let grab = app.view.to_screen(ctl.start);
-    let on_d = app.view.to_screen(center(&app, d));
-    drag(&ctx, &mut app, grab, on_d);
-    assert!(blend_of(&app, a).is_none(), "the old start is plain text");
-    let Some(Effect::Blend { end_id, .. }) = blend_of(&app, d) else {
-        panic!("the blend is on the fourth text");
-    };
-    assert_eq!(end_id, Some(c));
-    assert_eq!(app.selection, vec![d]);
-    let ctl = app.blend_controls().expect("controls");
-    assert_eq!(ctl.shape, d);
-    assert!((ctl.start - center(&app, d)).hypot() < 1e-6);
-    // Undo takes the blend back to the first text.
-    app.undo();
-    assert!(blend_of(&app, a).is_some());
-    assert!(blend_of(&app, d).is_none());
-}
-
-/// Copy Envelope Properties from a shape with no envelope fits the text
-/// into that shape (#993): text taking a circle's outline takes the
-/// circle's shape and size where the text is (#2178),
-/// and leaves the corners of its box empty.
-#[test]
-fn text_takes_the_shape_of_an_object_as_its_envelope() {
-    let mut app = App::headless();
-    let id = text(&mut app, Point::new(20.0, 100.0), "HHHHHH");
-    let was = {
-        let s = app.doc().find_shape(id).expect("text").clone();
-        (s.transform * tracedraw_core::live::evaluate(&s).main.local_path())
-            .bounding_box()
-            .center()
-    };
-    let circle = app
-        .new_shape(ShapeKind::Ellipse {
-            rect: Rect::new(150.0, 50.0, 190.0, 90.0),
-            arc: None,
-        })
-        .expect("circle");
-    app.select(vec![id]);
-    app.start_copy_envelope();
-    app.copy_envelope_from(circle);
-    assert!(app.envelope_of(id).is_some(), "{}", app.status);
-    let s = app.doc().find_shape(id).expect("text").clone();
-    let drawn = s.transform * tracedraw_core::live::evaluate(&s).main.local_path();
-    let b = drawn.bounding_box();
-    // The text keeps its place and takes the circle's size.
-    assert!((b.center() - was).hypot() < 0.5, "{b:?} {was:?}");
-    assert!((b.width() - 40.0).abs() < 0.5, "{b:?}");
-    assert!((b.height() - 40.0).abs() < 0.5, "{b:?}");
-    // Every point drawn lies in the ellipse of the box.
-    let (c, rx, ry) = (b.center(), b.width() / 2.0, b.height() / 2.0);
-    let mut worst = 0.0f64;
-    tracedraw_core::geometry::flatten(&drawn, 0.01, &mut |el| {
-        if let tracedraw_core::geometry::PathEl::LineTo(p)
-        | tracedraw_core::geometry::PathEl::MoveTo(p) = el
-        {
-            let d = ((p.x - c.x) / rx).powi(2) + ((p.y - c.y) / ry).powi(2);
-            worst = worst.max(d);
-        }
-    });
-    assert!(worst < 1.02, "{worst}");
 }
 
 /// Convert to Curves on a paragraph text whose words have colours of

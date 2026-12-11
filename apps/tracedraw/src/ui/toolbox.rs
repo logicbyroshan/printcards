@@ -22,8 +22,7 @@ use egui::{Pos2, Rect, Sense, Stroke, Ui, Vec2};
 const FLYOUT_SWITCH_REST: f64 = 0.35;
 
 /// Tools after which a flyout draws a separator.
-const SEPARATE_AFTER: [Tool; 7] = [
-    Tool::FreeformPick,
+const SEPARATE_AFTER: [Tool; 6] = [
     Tool::SegmentDelete,
     Tool::Eraser,
     Tool::CommonShapes,
@@ -36,7 +35,7 @@ const SEPARATE_AFTER: [Tool; 7] = [
 /// Text, Connector, Transparency and Fill groups. The Variable Outline
 /// button sits in the drawing block, under the brush tools, with no line
 /// between them.
-const GROUP_BREAKS: [usize; 7] = [1, 3, 9, 10, 12, 14, 16];
+const GROUP_BREAKS: [usize; 7] = [1, 3, 9, 10, 12, 13, 15];
 
 /// Whether group `gi` is shown (the Outline flyout is hidden by default).
 pub fn group_visible(app: &App, gi: usize) -> bool {
@@ -361,9 +360,6 @@ pub fn button_width(app: &App) -> f32 {
 
 /// The width of a docked toolbox column (its buttons and the margins).
 pub fn column_width(app: &App) -> f32 {
-    if app.pixel_edit.is_some() {
-        return crate::ui::pixel_mode::column_width();
-    }
     button_width(app) + 6.0
 }
 
@@ -395,11 +391,6 @@ fn caption_font() -> egui::FontId {
 /// column on a side, or floating as a grid two buttons wide.
 pub fn toolbox(app: &mut App, ui: &mut Ui, dock: crate::ui::bars::Dock) {
     use crate::ui::bars::Dock;
-    // The image editing mode: the image tools.
-    if app.pixel_edit.is_some() {
-        crate::ui::pixel_mode::toolbox(app, ui, dock);
-        return;
-    }
     // Nothing to draw on the Welcome Screen: the tools show pale.
     if !app.drawing_shown() {
         ui.disable();

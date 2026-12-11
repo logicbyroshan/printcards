@@ -20,6 +20,7 @@
 //! `node_bar`).
 
 use crate::app::App;
+use crate::ui::transparency_docker::TransparencySettings;
 use tracedraw_core::{
     geometry::{Point, Rect, Vec2},
     style::{Fountain, FountainHandles, FountainKind},
@@ -156,7 +157,7 @@ impl App {
     /// line, then the midpoint sliders.
     pub fn fountain_handle_at(&self, p: Point) -> Option<FountainHandle> {
         let (_, f, b) = self.selected_fountain()?;
-        let tol = self.line_pick_tol();
+        let tol = self.settings.nodes.pick_px() / f64::from(self.view.zoom.max(1e-6));
         let hs = fountain_handles(&f, b);
         let nearest = |pts: Vec<(FountainHandle, Point)>| {
             pts.into_iter()
@@ -199,7 +200,7 @@ impl App {
             return None;
         };
         let t = line_param(*s, *e, p);
-        let tol = self.line_pick_tol();
+        let tol = self.settings.nodes.pick_px() / f64::from(self.view.zoom.max(1e-6));
         ((0.0..=1.0).contains(&t) && (on_line(*s, *e, t) - p).hypot() <= tol).then_some(t)
     }
 
@@ -572,7 +573,12 @@ impl App {
         let [(_, s), (_, e), _] = hs.as_slice() else {
             return false;
         };
-        crate::effect_line::near_segment(*s, *e, p, self.line_pick_tol())
+        let tol = self.settings.nodes.pick_px() / f64::from(self.view.zoom.max(1e-6));
+        let d = *e - *s;
+        let l2 = d.hypot2();
+        let t = if l2 < 1e-12 { 0.0 } else { ((p - *s).dot(d) / l2).clamp(0.0, 1.0) };
+        let dist = (*s + d * t - p).hypot();
+        dist.is_finite() && dist <= tol
     }
 
     /// The pointer of a drag [`App::begin_fountain_drag`] took is at `p`:
@@ -670,7 +676,15 @@ impl App {
         let [(_, s), (_, e), (_, k)] = pts.as_slice() else {
             return;
         };
-        let to = origin + crate::effect_line::constrain_move(p - press, ctrl);
+        let delta = p - press;
+        let step = if !ctrl {
+            delta
+        } else if delta.x.abs() >= delta.y.abs() {
+            Vec2::new(delta.x, 0.0)
+        } else {
+            Vec2::new(0.0, delta.y)
+        };
+        let to = origin + step;
         let d = to - *s;
         if !(d.x.is_finite() && d.y.is_finite()) {
             return;
@@ -761,7 +775,7 @@ impl App {
     /// on the selection, as the Properties docker's Transparency amount
     /// sets it (a run of changes is one undo step, #2507).
     pub fn set_object_transparency(&mut self, amount: f64) {
-        let settings = crate::effects_ui::TransparencySettings {
+        let settings = TransparencySettings {
             amount: amount.clamp(0.0, 100.0),
             ..Default::default()
         };
@@ -805,10 +819,7 @@ impl App {
     /// `outline` the outline, of the areas the tool makes next, and the
     /// selection keeps its own. `false` when the click is not the tool's.
     pub fn area_fill_swatch(&mut self, c: Option<tracedraw_core::Color>, outline: bool) -> bool {
-        if !self.settings.palette.area_fill_colors
-            || self.tool != crate::tools::Tool::AreaFill
-            || self.pixel_edit.is_some()
-        {
+        if !self.settings.palette.area_fill_colors || self.tool != crate::tools::Tool::AreaFill {
             return false;
         }
         let (mode, color) = if outline {
@@ -827,22 +838,6 @@ impl App {
     }
 
     pub fn palette_fill(&mut self, c: tracedraw_core::Color) {
-        // The image editing mode: the colour the brush paints.
-        if let Some(pe) = self.pixel_edit.as_mut() {
-            let [r, g, b] = c.to_rgb8();
-            pe.opts.color = [r, g, b, 255];
-            return;
-        }
-        use crate::tools::Tool;
-        let shadow = match self.tool {
-            Tool::Pick => self.picked_shadow(),
-            Tool::DropShadow => self.selected_shadow().map(|(id, ..)| id),
-            _ => None,
-        };
-        if let Some(id) = shadow {
-            self.set_shadow_color(id, c);
-            return;
-        }
         if self.tool == crate::tools::Tool::InteractiveFill {
             if let Some((_, i)) = self.selected_fill_node() {
                 self.set_fountain_node(i, Some(c), None, None, false);
@@ -1128,7 +1123,7 @@ mod tests {
         let mut app = App::headless();
         let id = square(&mut app);
         app.apply_fill(Fill::Solid(Color::cmyk_pct(0.0, 100.0, 100.0, 0.0)));
-        let settings = crate::effects_ui::TransparencySettings {
+        let settings = TransparencySettings {
             kind: 1,
             mask: Fill::Fountain(tracedraw_core::Fountain::two(
                 tracedraw_core::FountainKind::Linear,
@@ -1170,7 +1165,7 @@ mod tests {
         let mut app = App::headless();
         let id = square(&mut app);
         app.apply_fill(Fill::Solid(Color::BLACK));
-        let settings = crate::effects_ui::TransparencySettings {
+        let settings = TransparencySettings {
             kind: 1,
             mask: Fill::Fountain(tracedraw_core::Fountain::two(
                 tracedraw_core::FountainKind::Radial,

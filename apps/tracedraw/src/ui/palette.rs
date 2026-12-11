@@ -1299,7 +1299,6 @@ fn swatch(
         match entry {
             _ if alt_click_outline(app, ui.ctx()) => right_click_outline(app, ui, entry),
             _ if app.area_fill_swatch(entry.map(|(_, c)| *c), false) => {}
-            None if app.pixel_edit.is_some() => {}
             None => app.apply_fill(Fill::None),
             Some((_, c)) => {
                 if ui.input(|i| i.modifiers.ctrl) {
@@ -1407,14 +1406,6 @@ fn alt_click_outline(app: &App, ctx: &egui::Context) -> bool {
 /// fill; otherwise the outline takes the colour (#2132).
 fn right_click_outline(app: &mut App, ui: &Ui, entry: Option<&(String, Color)>) {
     if app.area_fill_swatch(entry.map(|(_, c)| *c), true) {
-        return;
-    }
-    // The image editing mode: the outline colour of the shapes.
-    if let Some(pe) = app.pixel_edit.as_mut() {
-        if let Some((_, c)) = entry {
-            let [r, g, b] = c.to_rgb8();
-            pe.opts.outline_color = [r, g, b, 255];
-        }
         return;
     }
     match entry {

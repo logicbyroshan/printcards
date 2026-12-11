@@ -2235,11 +2235,7 @@ mod tests {
         let a = text(&mut app, 0.0, "AB");
         let b = text(&mut app, 150.0, "CD");
         app.select(vec![a, b]);
-        app.blend_selection(3, 0.0, 0.0, 0.0);
-        app.refresh_blends();
-        app.select(vec![a, b]);
         app.group_selection();
-        app.refresh_blends();
         let g = app.selection[0];
         // A point on the outline of `id` as the group draws it.
         let on = |app: &App, id| {
@@ -2271,7 +2267,6 @@ mod tests {
             shape: g,
             effects: vec![tracedraw_core::live::Effect::Perspective { corners }],
         });
-        app.refresh_blends();
         for id in [a, b] {
             let p = on(&app, id);
             assert_eq!(app.hit_test(p), Some(g));

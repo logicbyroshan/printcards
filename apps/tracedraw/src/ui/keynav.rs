@@ -1649,7 +1649,7 @@ mod tests {
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(560.0, 900.0),
+                    egui::vec2(420.0, 900.0),
                 )),
                 events,
                 ..Default::default()
@@ -1783,20 +1783,9 @@ mod tests {
         assert_eq!(e, 'e', "Edit's access key");
         keys(&ctx, &mut app, vec![press(Key::E, Modifiers::ALT)]);
         assert_eq!(open_menu(&ctx), Some(1), "Edit");
-        assert!(app.symmetry_edit.is_none());
         key(&ctx, &mut app, Key::Escape);
         key(&ctx, &mut app, Key::Escape);
         assert_eq!(open_menu(&ctx), None);
-        // With a symmetry selected Alt+E edits it and opens no menu.
-        app.create_symmetry();
-        app.finish_symmetry_edit();
-        assert!(app.selected_symmetry().is_some());
-        assert!(app.symmetry_edit.is_none());
-        keys(&ctx, &mut app, Vec::new());
-        assert_eq!(open_menu(&ctx), None, "before");
-        keys(&ctx, &mut app, vec![press(Key::E, Modifiers::ALT)]);
-        assert_eq!(open_menu(&ctx), None);
-        assert!(app.symmetry_edit.is_some());
     }
 
     /// #5090: Alt+E, N clones the selection, as it always did; it never

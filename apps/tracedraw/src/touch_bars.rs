@@ -197,10 +197,7 @@ pub fn shown(app: &App, ctx: &egui::Context) -> bool {
         || (app.settings.touch_selection_bar && crate::touch_modifiers::offered(ctx));
     wanted
         && app.has_document()
-        && matches!(
-            app.tool,
-            crate::tools::Tool::Pick | crate::tools::Tool::FreeformPick
-        )
+        && app.tool == crate::tools::Tool::Pick
         && !app.selection.is_empty()
         && matches!(app.drag, crate::app::Drag::None)
         && app.context_menu.is_none()

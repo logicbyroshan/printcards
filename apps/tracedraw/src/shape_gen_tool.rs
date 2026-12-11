@@ -6,7 +6,7 @@
 use crate::ui::btn_icons::IconUi;
 use crate::app::App;
 use crate::shape_gen::{generate, GenKind, Generated, ShapeGenSettings};
-use tracedraw_core::geometry::{Affine, BezPath, Point, Rect, Shape as _};
+use tracedraw_core::geometry::{Affine, BezPath, Rect};
 
 /// The most curves the tool's preview draws while the box is dragged
 /// (releasing the button makes them all).
@@ -211,6 +211,7 @@ pub fn shape_gen_bar(app: &mut App, ui: &mut egui::Ui) {
 mod tests {
     use super::*;
     use crate::tools::Tool;
+    use tracedraw_core::geometry::{Point, Shape as _};
 
     fn bounds(p: &BezPath) -> Rect {
         p.bounding_box()

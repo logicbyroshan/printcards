@@ -140,8 +140,6 @@ impl App {
         std::mem::swap(self.raster.get_mut(), &mut slot.raster);
         std::mem::swap(self.page_rasters.get_mut(), &mut slot.page_rasters);
         std::mem::swap(&mut self.view_anchor, &mut slot.view_anchor);
-        // Selection steps belong to the window they were made in.
-        self.selection_steps.clear();
         // Measured in another window.
         *self.visual_cache.get_mut() = (u64::MAX, Default::default());
     }
@@ -272,15 +270,6 @@ impl App {
             self.finish_clip_frame_edit();
         }
         self.clip_edit_outer.clear();
-        // Editing a symmetry ends with the drawing it is in; it stayed on,
-        // its message in the status bar over the next drawing (#442).
-        if self.symmetry_edit.is_some() {
-            self.finish_symmetry_edit();
-        }
-        // A picture being edited keeps what was done to it.
-        if self.pixel_edit.is_some() {
-            self.finish_pixel_edit();
-        }
         self.drag = Drag::None;
         self.curve = None;
         self.curve_steps.clear();
@@ -298,28 +287,17 @@ impl App {
         self.pending_copy_properties = false;
         self.pending_shaping = None;
         self.pending_merge_frame = false;
-        self.pending_copy_effect = None;
-        self.pending_copy_envelope = false;
         self.pending_replace = None;
         self.pending_copy_clip = false;
         self.pending_copy_fill = false;
         self.fill_swatch_drag = None;
-        self.envelope_drag = None;
-        self.pending_clone_effect = None;
-        self.pending_blend_path = false;
         self.pending_text_path = false;
         self.anchor_sel = None;
         self.effect_node_drag = None;
         self.selected_effect_node = None;
         self.mesh_more_nodes = None;
-        self.envelope_more_nodes = None;
         self.mesh_eyedropper = false;
-        self.lens_synced_to = None;
-        self.bevel_synced_to = None;
-        self.extrude_drag = None;
-        self.distort_drag = None;
         self.context_menu = None;
-        self.navigator_tex = None;
         self.repeatables.clear();
         self.flyout_open = None;
         self.raster.borrow_mut().invalidate();
@@ -405,7 +383,6 @@ impl App {
         for slot in &mut self.docs {
             slot.raster.invalidate();
         }
-        self.navigator_tex = None;
         *self.overflow_cache.borrow_mut() = Default::default();
         if !self.missing_fonts.is_empty() {
             let mut missing = std::mem::take(&mut self.missing_fonts);
@@ -632,7 +609,6 @@ impl App {
             // its tab, Close All): the kept pictures, fills, outlines and
             // picture layers go with it, so the memory goes back (#5513).
             tracedraw_render::clear_kept_memory();
-            self.pixel_kept.clear();
             // The Welcome Screen comes back unless its tab was closed:
             // then the workspace stays empty.
             self.show_welcome = !self.settings.welcome_tab_closed;
@@ -795,7 +771,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::tr;
     use tracedraw_core::document::ShapeKind;
     use tracedraw_core::geometry::{Rect, Size};
 
@@ -1185,30 +1160,6 @@ mod tests {
         app.open_path(tdt);
         assert_eq!(app.docs.len(), tabs + 3, "a template opens anew each time");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Editing a symmetry ends when another drawing comes to the front
-    /// or a new one opens: its message stayed in the status bar and the
-    /// mode stayed on for the next drawing (#442).
-    #[test]
-    fn another_drawing_ends_the_symmetry_editing() {
-        let mut app = App::headless();
-        let a = add_rect(&mut app);
-        app.select(vec![a]);
-        app.create_symmetry();
-        app.edit_symmetry();
-        assert!(app.symmetry_edit.is_some());
-        assert_eq!(app.status, tr("status.editing_symmetry"));
-        app.open_document(Document::new("Second", Size::new(100.0, 50.0)), None);
-        assert!(app.symmetry_edit.is_none());
-        assert_ne!(app.status, tr("status.editing_symmetry"));
-        // Back in the first drawing, editing again, then another tab.
-        app.switch_document(0);
-        app.edit_symmetry();
-        assert!(app.symmetry_edit.is_some());
-        app.switch_document(1);
-        assert!(app.symmetry_edit.is_none());
-        assert_ne!(app.status, tr("status.editing_symmetry"));
     }
 
     #[test]

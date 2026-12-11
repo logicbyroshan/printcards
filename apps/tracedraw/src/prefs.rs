@@ -1279,10 +1279,6 @@ pub struct WarningPrefs {
     /// drawn on the CPU and slow while a graphics card is idle
     /// (`ui::gpu_hint`); desktop only.
     pub hardware_acceleration: bool,
-    /// Before the image editing mode's Finish puts a picture's layers
-    /// together for good (they are kept neither in memory nor in the
-    /// file, #4112).
-    pub pixel_flatten: bool,
     /// When a Duotone Photoshop file is opened or imported: the status
     /// line says it came in as its grey picture, its inks and their
     /// curves not read (#3025). Off at first.
@@ -1299,7 +1295,6 @@ impl Default for WarningPrefs {
             accept_missing_fonts_keep: true,
             shelf_remove: true,
             hardware_acceleration: true,
-            pixel_flatten: true,
             psd_duotone: false,
         }
     }

@@ -914,7 +914,6 @@ fn summary(step: &Step) -> String {
             }
         }
         Step::Vectorize { preset, .. } => preset_name(*preset),
-        Step::Effect { effect } => tr(&format!("fx.{}", effect.id)),
         Step::Export {
             target: Target::Page,
         } => tr("flow.target_page"),
@@ -1090,32 +1089,6 @@ fn settings(ui: &mut Ui, st: &mut WorkflowState, ask: &mut Option<Ask>) {
             }
             ui.checkbox(invert, tr("flow.invert"))
                 .rich_tip(keyed("flow.invert"));
-        }
-        Step::Effect { effect } => {
-            ui.label(tr("flow.effect"));
-            let mut chosen = None;
-            ui.menu_button(tr(&format!("fx.{}", effect.id)), |ui| {
-                for (group, specs) in crate::fx::groups() {
-                    ui.menu_button(tr(group), |ui| {
-                        for s in specs {
-                            if ui.button(tr(&format!("fx.{}", s.id))).clicked() {
-                                chosen = Some(s.id);
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-            })
-            .response
-            .rich_tip(keyed("flow.effect"));
-            if let Some(c) = chosen {
-                *effect = crate::fx::new_effect(c);
-            }
-            if let Some(spec) = crate::fx::spec(&effect.id) {
-                for p in spec.params {
-                    crate::ui::effect_dialog::param_stacked(ui, p, &mut effect.params, None);
-                }
-            }
         }
         Step::Compare => {
             if compare.is_empty() {

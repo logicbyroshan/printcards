@@ -1614,15 +1614,12 @@ pub(crate) mod tests {
     }
 
     /// The other places that drew the same remove cross as a spot ink.
-    const CROSS_SOURCES: [(&str, &str); 11] = [
+    const CROSS_SOURCES: [(&str, &str); 8] = [
         ("dockers.rs", include_str!("dockers.rs")),
         ("dockers2.rs", include_str!("dockers2.rs")),
-        ("effect_dialog.rs", include_str!("effect_dialog.rs")),
-        ("effects_docker.rs", include_str!("effects_docker.rs")),
         ("export_docker.rs", include_str!("export_docker.rs")),
         ("focus_bar.rs", include_str!("focus_bar.rs")),
         ("font_sampler.rs", include_str!("font_sampler.rs")),
-        ("lab_dialog.rs", include_str!("lab_dialog.rs")),
         ("options.rs", include_str!("options.rs")),
         (
             "print_merge_docker.rs",

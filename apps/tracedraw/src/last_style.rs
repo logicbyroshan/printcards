@@ -44,7 +44,7 @@ impl App {
     /// The Options page that holds the settings of `tool`, if it has one.
     pub(crate) fn tool_options_page(tool: Tool) -> Option<OptionsPage> {
         Some(match tool {
-            Tool::Pick | Tool::FreeformPick => OptionsPage::Pick,
+            Tool::Pick => OptionsPage::Pick,
             Tool::Zoom | Tool::Pan => OptionsPage::ZoomPan,
             Tool::Freehand
             | Tool::Bezier

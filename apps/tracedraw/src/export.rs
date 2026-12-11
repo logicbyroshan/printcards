@@ -5174,14 +5174,29 @@ mod tests {
             })
             .expect("rect")
         };
+        let set_blend = |app: &mut App, start: ShapeId, end: ShapeId, steps: u32| {
+            let end_shape = app.doc().find_shape(end).cloned().expect("end");
+            app.run(Command::SetEffects {
+                shape: start,
+                effects: vec![Effect::Blend {
+                    end: Box::new(end_shape),
+                    steps,
+                    accel_objects: 0.0,
+                    accel_colors: 0.0,
+                    rotation: 0.0,
+                    path: None,
+                    rotate_on_path: false,
+                    end_id: Some(end),
+                    options: Default::default(),
+                }],
+            });
+        };
         let a = rect(&mut app, Rect::new(10.0, 100.0, 20.0, 120.0));
         let b = rect(&mut app, Rect::new(150.0, 100.0, 190.0, 120.0));
-        app.select(vec![a, b]);
-        app.blend_selection(20, 0.0, 0.0, 0.0);
+        set_blend(&mut app, a, b, 20);
         let c = rect(&mut app, Rect::new(10.0, 10.0, 20.0, 30.0));
         let d = rect(&mut app, Rect::new(60.0, 10.0, 70.0, 30.0));
-        app.select(vec![c, d]);
-        app.blend_selection(5, 0.0, 0.0, 0.0);
+        set_blend(&mut app, c, d, 5);
         let frame = rect(&mut app, Rect::new(5.0, 95.0, 195.0, 125.0));
         app.place_inside(vec![a, b], frame);
         let end_of = |s: &tracedraw_core::Shape| {
@@ -8485,9 +8500,21 @@ mod tests {
             Rect::new(180.0, 100.0, 260.0, 180.0),
             Color::rgb8(0, 0, 255),
         );
-        app.select(vec![a, b]);
-        app.blend_selection(3, 0.0, 0.0, 0.0);
-        app.refresh_blends();
+        let end_shape = app.doc().find_shape(b).cloned().expect("b");
+        app.run(Command::SetEffects {
+            shape: a,
+            effects: vec![Effect::Blend {
+                end: Box::new(end_shape),
+                steps: 3,
+                accel_objects: 0.0,
+                accel_colors: 0.0,
+                rotation: 0.0,
+                rotate_on_path: false,
+                path: None,
+                end_id: Some(b),
+                options: Default::default(),
+            }],
+        });
         app.selection = vec![a, b];
         // The start, the end and the steps of the first sheet, on the
         // sheet: (bounds, colour) each.

@@ -7,8 +7,6 @@ use egui::Key;
 pub enum Tool {
     // Pick group
     Pick,
-    FreeformPick,
-    FreeTransform,
     // Edit shape group
     Shape,
     Smooth,
@@ -71,15 +69,6 @@ pub enum Tool {
     RightAngleConnector,
     RoundedConnector,
     AnchorEditing,
-    // Effect group
-    DropShadow,
-    InnerShadow,
-    Contour,
-    Blend,
-    Distort,
-    Envelope,
-    Extrude,
-    BlockShadow,
     // Transparency: the gradient drag, and a click making the whole
     // object evenly transparent (the same tool in its Uniform way).
     Transparency,
@@ -105,7 +94,7 @@ pub struct ToolGroup {
 /// Toolbox order, top to bottom, exactly.
 pub const GROUPS: &[ToolGroup] = &[
     ToolGroup {
-        tools: &[Tool::Pick, Tool::FreeformPick, Tool::FreeTransform],
+        tools: &[Tool::Pick],
         hidden: false,
     },
     ToolGroup {
@@ -208,19 +197,6 @@ pub const GROUPS: &[ToolGroup] = &[
         hidden: false,
     },
     ToolGroup {
-        tools: &[
-            Tool::DropShadow,
-            Tool::InnerShadow,
-            Tool::Contour,
-            Tool::Blend,
-            Tool::Distort,
-            Tool::Envelope,
-            Tool::Extrude,
-            Tool::BlockShadow,
-        ],
-        hidden: false,
-    },
-    ToolGroup {
         tools: &[Tool::UniformTransparency, Tool::Transparency],
         hidden: false,
     },
@@ -239,10 +215,8 @@ pub const GROUPS: &[ToolGroup] = &[
 ];
 
 impl Tool {
-    pub const ALL: [Tool; 71] = [
+    pub const ALL: [Tool; 61] = [
         Tool::Pick,
-        Tool::FreeformPick,
-        Tool::FreeTransform,
         Tool::Shape,
         Tool::Smooth,
         Tool::Smear,
@@ -294,14 +268,6 @@ impl Tool {
         Tool::RightAngleConnector,
         Tool::RoundedConnector,
         Tool::AnchorEditing,
-        Tool::DropShadow,
-        Tool::InnerShadow,
-        Tool::Contour,
-        Tool::Blend,
-        Tool::Distort,
-        Tool::Envelope,
-        Tool::Extrude,
-        Tool::BlockShadow,
         Tool::Transparency,
         Tool::UniformTransparency,
         Tool::ColorEyedropper,
@@ -317,8 +283,6 @@ impl Tool {
     pub fn id(self) -> &'static str {
         match self {
             Tool::Pick => "pick",
-            Tool::FreeformPick => "freehand_pick",
-            Tool::FreeTransform => "free_transform",
             Tool::Shape => "shape",
             Tool::Smooth => "smooth",
             Tool::Smear => "smear",
@@ -370,14 +334,6 @@ impl Tool {
             Tool::RightAngleConnector => "right_angle_connector",
             Tool::RoundedConnector => "rounded_connector",
             Tool::AnchorEditing => "anchor_editing",
-            Tool::DropShadow => "drop_shadow",
-            Tool::InnerShadow => "inner_shadow",
-            Tool::Contour => "contour",
-            Tool::Blend => "blend",
-            Tool::Distort => "distort",
-            Tool::Envelope => "envelope",
-            Tool::Extrude => "extrude",
-            Tool::BlockShadow => "block_shadow",
             Tool::Transparency => "transparency",
             Tool::UniformTransparency => "uniform_transparency",
             Tool::ColorEyedropper => "color_eyedropper",
@@ -497,9 +453,6 @@ impl Tool {
                     | Tool::Connector
                     | Tool::RightAngleConnector
                     | Tool::RoundedConnector
-                    | Tool::Blend
-                    | Tool::BlockShadow
-                    | Tool::InnerShadow
                     | Tool::ShapeRecognition
                     | Tool::Sketch
                     | Tool::Smooth

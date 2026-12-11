@@ -28,11 +28,10 @@ pub fn group_color(tool: Tool) -> Color32 {
     // One hue per toolbox group, dark enough for light panels: Pick,
     // Shape, Crop, Zoom, Curve, the brushes and Variable Outline (one
     // hue, as one block), Rectangle, Ellipse and Polygon (one hue), Text,
-    // Dimension, Connector, Effect, Transparency, Eyedropper, Fill,
-    // Outline.
-    const HUES: [u32; 18] = [
+    // Dimension, Connector, Transparency, Eyedropper, Fill, Outline.
+    const HUES: [u32; 17] = [
         0x2F6FD0, 0x8A4FD0, 0xD24A43, 0x2A9D9D, 0x2E9E4F, 0xE07B1A, 0xE07B1A, 0x1E88E5, 0x1E88E5,
-        0x1E88E5, 0x5A5A5A, 0x7A8288, 0x16A085, 0xC0398B, 0x5D6D9E, 0xB9770E, 0xE67E22, 0x34495E,
+        0x1E88E5, 0x5A5A5A, 0x7A8288, 0x16A085, 0x5D6D9E, 0xB9770E, 0xE67E22, 0x34495E,
     ];
     const _: () = assert!(HUES.len() == crate::tools::GROUPS.len());
     let v = HUES.get(group).copied().unwrap_or(0x5A5A5A);
@@ -89,21 +88,6 @@ pub fn draw_on(painter: &Painter, r: Rect, tool: Tool, color: Color32, bg: Color
     match tool {
         // Pick group.
         Tool::Pick => pen.pointer(5.4, 3.4, 1.0, true),
-        Tool::FreeformPick => {
-            // A lasso closing on the live node, with a small pointer.
-            pen.ghost("M5 12c-2-6 4-9 9-8s7 5 5 9-6 4-9 3", ink);
-            pen.line("M5 12c0 3 2 5 4 7", ink);
-            pen.node(9.0, 19.0, true);
-            pen.pointer(13.5, 12.5, 0.58, false);
-        }
-        Tool::FreeTransform => {
-            // A tilted box, the rotation arc and the node on the pivot.
-            pen.rotated(-14.0, 11.0, 13.0)
-                .body(&rrect(5.0, 7.0, 12.0, 12.0, 1.5));
-            pen.line("M14.5 4.5a6 6 0 0 1 6 4.5", acc);
-            pen.arrow_head(20.8, 10.2, 0.3, 1.0, 3.2, acc);
-            pen.node(3.73, 8.63, true);
-        }
 
         // Shape edit group.
         Tool::Shape => {
@@ -564,69 +548,7 @@ pub fn draw_on(painter: &Painter, r: Rect, tool: Tool, color: Color32, bg: Color
             pen.pointer(17.4, 11.6, 0.58, false);
         }
 
-        // Effects group.
-        Tool::DropShadow => {
-            // A square box with its solid shadow offset behind it, the
-            // shadow in the accent.
-            pen.fill(
-                &rrect(8.0, 8.0, 12.0, 12.0, 0.0),
-                Pen::alpha(acc, 0.6),
-                true,
-            );
-            pen.solid(&rrect(4.0, 4.0, 12.0, 12.0, 0.0));
-        }
-        Tool::Contour => {
-            // A triangle with two offset outlines fading outward.
-            let base = [pt(12.0, 6.0), pt(19.0, 18.0), pt(5.0, 18.0)];
-            let (cx, cy) = (12.0, 14.0);
-            for (sc, op) in [(1.55, 0.35), (1.28, 0.6)] {
-                let pts: Vec<Pos2> = base
-                    .iter()
-                    .map(|q| pt(cx + (q.x - cx) * sc, cy + (q.y - cy) * sc))
-                    .collect();
-                pen.stroke_pts(&pts, true, LINE, b(op));
-            }
-            pen.fill_pts(&base, pen.wash(), false);
-            pen.stroke_pts(&base, true, LINE, ink);
-        }
-        Tool::Blend => {
-            // A square morphs into an accent circle along a diagonal.
-            pen.body(&rrect(3.0, 14.0, 7.0, 7.0, 0.5));
-            pen.rect(7.8, 9.5, 6.5, 6.5, 1.6, Color32::TRANSPARENT, LINE, b(0.45));
-            pen.rect(12.5, 5.0, 6.0, 6.0, 2.4, Color32::TRANSPARENT, LINE, b(0.7));
-            pen.circle(18.5, 5.5, 2.8, acc, 0.0, acc);
-        }
-        Tool::Distort => {
-            // A square with bowed sides, the corner node pulled.
-            pen.body("M4 4c5 3 11 3 16 0c-3 5-3 11 0 16c-5-3-11-3-16 0c3-5 3-11 0-16z");
-            pen.dashed("M20 4l-5 5", THIN, acc, 1.5, 1.5);
-            pen.node(20.0, 4.0, true);
-        }
-        Tool::Envelope => {
-            // A wavy box with four live corner nodes.
-            pen.body("M4 5c3 2 5 2 8 0s5-2 8 0v14c-3-2-5-2-8 0s-5 2-8 0z");
-            for (x, y) in [(4.0, 5.0), (20.0, 5.0), (4.0, 19.0), (20.0, 19.0)] {
-                pen.node(x, y, true);
-            }
-        }
-        Tool::Extrude => {
-            // The front face opaque in ink, the depth faces in the accent.
-            pen.fill("M3 9l6-6h12v12l-6 6z", b(0.3), false);
-            pen.line("M3 9l6-6h12v12l-6 6z", acc);
-            pen.line("M15 9l6-6", acc);
-            pen.solid(&rrect(3.0, 9.0, 12.0, 12.0, 1.0));
-        }
-        Tool::InnerShadow => {
-            // A square box with its shadow inside, along its top and
-            // left edges, in the accent.
-            pen.solid(&rrect(4.0, 4.0, 16.0, 16.0, 0.0));
-            pen.fill("M4 4h16v4h-12v12h-4z", Pen::alpha(acc, 0.6), false);
-        }
-        Tool::BlockShadow => {
-            // A circle with a solid accent block cast behind it.
-            pen.stroke("M9.5 9.5L15 15", 12.0, acc);
-            pen.circle(9.5, 9.5, 6.0, bg, LINE, ink);
-        }
+        // Effects group removed.
 
         Tool::Transparency => {
             // The see-through checkerboard: a square of four by four
@@ -1309,7 +1231,7 @@ mod tests {
             tool_color(Tool::Crop, plain)
         );
         assert_ne!(tool_color(Tool::Pick, plain), tool_color(Tool::Crop, plain));
-        assert_eq!(crate::tools::GROUPS.len(), 18);
+        assert_eq!(crate::tools::GROUPS.len(), 17);
         // Each group keeps its colour: the Variable Outline button, under
         // the brush tools, shares theirs; the groups after it keep the
         // hues they had.

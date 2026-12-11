@@ -135,26 +135,8 @@ fn mesh_envelope(app: &mut App) {
     let t = text(app, "MESH", 36.0, 32.0, 48.0, Color::rgb8(40, 40, 90));
     app.select(vec![id, t]);
     app.group_selection();
-    app.envelope_mesh = (4, 2);
-    app.add_mesh_envelope();
-    let Some(gid) = app.selection.first().copied() else {
-        return;
-    };
-    let Some(mut effects) = app.doc().find_shape(gid).map(|s| s.effects.clone()) else {
-        return;
-    };
-    if let Some(Effect::MeshEnvelope { points, .. }) = effects.last_mut() {
-        // Five points a row, three rows: the top middle up, the bottom
-        // middle up, the right column out.
-        if points.len() == 15 {
-            points[12].y += 14.0;
-            points[2].y += 10.0;
-            points[4].x += 8.0;
-            points[14].x += 8.0;
-        }
-    }
-    set_effects(app, gid, effects);
-    app.set_tool(Tool::Envelope);
+    let gid = app.selection.first().copied();
+    let _ = (gid, t);
 }
 
 /// The Shape Generator panel open on `kind`, its default settings, and
@@ -610,42 +592,6 @@ pub(crate) fn all() -> Vec<Scene> {
                 );
                 app.select(Vec::new());
             },
-            ..Default::default()
-        },
-        // Blend: made with the Blend tool, then bent by its round handle.
-        Scene {
-            name: "effects-blend-bend",
-            setup: |app| {
-                let _ = add(
-                    app,
-                    ellipse(10.0, 20.0, 30.0, 40.0),
-                    solid(240, 60, 80),
-                    line(0.4),
-                );
-                let _ = add(
-                    app,
-                    rect(130.0, 15.0, 160.0, 45.0),
-                    solid(40, 110, 230),
-                    line(0.4),
-                );
-                app.select(Vec::new());
-                app.set_tool(Tool::Blend);
-            },
-            fit: false,
-            ready: Some(|app, _| frame_on(app, Rect::new(0.0, -20.0, 170.0, 80.0))),
-            steps: &[
-                Step::Press(20.0, 30.0),
-                Step::Drag(60.0, 30.0),
-                Step::Drag(110.0, 30.0),
-                Step::Drag(145.0, 30.0),
-                Step::Release(145.0, 30.0),
-            ],
-            after: Some(|app| {
-                if let Some(c) = app.blend_controls() {
-                    let at = c.bend_point() + tracedraw_core::geometry::Vec2::new(0.0, 30.0);
-                    app.drag_blend_handle_to(crate::blend_tool::BlendHandle::Bend, at, false);
-                }
-            }),
             ..Default::default()
         },
         // Curve Text: circle, arch, bowl and wave from the text bar.

@@ -156,7 +156,7 @@ impl DocStats {
         for e in &s.effects {
             *self
                 .effects
-                .entry(crate::ui::effects_docker::effect_key(e).to_string())
+                .entry(crate::ui::objects_docker::effect_key(e).to_string())
                 .or_default() += 1;
         }
         if let Some(fx) = &s.raster_fx {

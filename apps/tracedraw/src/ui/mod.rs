@@ -36,7 +36,6 @@ pub mod context_menu_branches;
 pub mod context_menu_editor;
 pub mod context_menu_filter;
 pub mod context_menus;
-pub mod contour_bar;
 pub mod convert_colors;
 pub mod coords_docker;
 pub mod crop_bar;
@@ -46,7 +45,6 @@ pub mod defaults_dialog;
 pub mod detached;
 pub mod dialogs;
 pub mod dimension_bar;
-pub mod distort_bar;
 pub mod doc_properties;
 pub mod docker_form;
 pub mod form_grid;
@@ -54,14 +52,8 @@ pub mod dockers;
 pub mod dockers2;
 pub mod drawing_bars;
 pub mod edit_fill;
-pub mod effect_bars;
-pub mod effect_dialog;
-pub mod effect_picker;
-pub mod effects_docker;
-pub mod envelope_ui;
 pub mod export_docker;
 pub mod quick_export_docker;
-pub mod extrude_bar;
 pub mod field;
 pub mod calendar;
 pub mod flare;
@@ -77,9 +69,7 @@ pub mod font_gallery;
 pub mod font_manager;
 pub mod font_sampler;
 pub mod formula_dialog;
-pub mod pins_dialog;
 pub mod fountain_place;
-pub mod fx_icons;
 pub mod github_dialogs;
 pub mod glyphs_docker;
 pub mod gpu_hint;
@@ -88,8 +78,6 @@ pub mod hints;
 pub mod icon_paint;
 pub mod icons;
 pub mod keynav;
-pub mod lab_dialog;
-pub mod layer_effects;
 pub mod layout_options;
 pub mod line_style;
 pub mod macros_ui;
@@ -97,7 +85,6 @@ pub mod menu_glyphs;
 pub mod menu_pics;
 pub mod menus;
 pub mod missing_fonts;
-pub mod fx_panel;
 pub mod objects_docker;
 pub mod options;
 pub mod options_global;
@@ -126,7 +113,6 @@ pub mod replace_color;
 pub mod rulers;
 pub mod save_as;
 pub mod screen_margins;
-pub mod select_same_docker;
 pub mod shaping_docker;
 pub mod shelf_docker;
 pub mod simple;
@@ -136,18 +122,6 @@ pub mod status;
 pub mod help_strip;
 pub mod straighten_dialog;
 pub mod stretch_zones_dialog;
-pub mod pixel_bar;
-pub mod pixel_brush_ui;
-pub mod pixel_canvas;
-pub mod pixel_layers;
-pub mod pixel_cmds;
-pub mod pixel_icons;
-pub mod pixel_menu_icons;
-pub mod pixel_mode;
-pub mod pixel_styles;
-pub mod pixel_lights;
-pub mod pixel_lotc;
-pub mod symmetry_bar;
 pub mod font_size_popup;
 pub mod tab_focus;
 pub mod table_bar;
@@ -178,7 +152,6 @@ pub mod transform_docker;
 pub mod transform_each;
 pub mod transparency_docker;
 pub mod shape_gen_docker;
-pub mod path_pattern_docker;
 pub mod palette_gen_docker;
 pub mod fill_gallery;
 pub mod grid_docker;
@@ -200,10 +173,8 @@ use crate::canvas;
 use crate::i18n::tr;
 use crate::theme::Tokens;
 use crate::ui::field::wheel_notch;
-use crate::ui::tips::RichTip;
 use egui::{Frame, Panel, Sense, Ui};
 pub use slider::Slider;
-use tracedraw_core::geometry::Point;
 
 /// Customization > Appearance > Interface size: the size of the menus,
 /// bars and panels relative to the scaling the system gives the monitor
@@ -706,13 +677,7 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
             crate::ui::bars::menu_bar_menu(app, &empty);
             // Minimize, Maximize and Close at the right end, and the empty
             // part of the bar as a title bar, when turned on (#2574).
-            let menus = |app: &mut App, ui: &mut Ui| {
-                if app.pixel_edit.is_some() {
-                    pixel_mode::menu_bar(app, ui)
-                } else {
-                    menus::menu_bar(app, ui)
-                }
-            };
+            let menus = |app: &mut App, ui: &mut Ui| menus::menu_bar(app, ui);
             if !crate::window_buttons::shown(app) {
                 menus(app, ui);
                 return;
@@ -806,10 +771,8 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     let show_palette = app.settings.palette.show_palette;
     // A document palette taken out into a bar of its own shows there, not
     // in the row as well. Hiding the default palette leaves it shown.
-    // The image editing mode keeps no colours with the drawing.
-    let show_doc_palette = app.settings.palette.show_document
-        && !app.extra_palettes.iter().any(|r| r.document)
-        && app.pixel_edit.is_none();
+    let show_doc_palette =
+        app.settings.palette.show_document && !app.extra_palettes.iter().any(|r| r.document);
     // Palette bars lie at the places `BarSlot` names along each side,
     // from the edge inwards; each bar drawn at a side is noted for the
     // drops of a dragged palette bar beside it (`palette_bars::side_target`).
@@ -1010,13 +973,10 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     // Document tabs above the rulers.
     // The tabs' blue line is the strip's lower edge: no separator and no
     // gap between it and the rulers.
-    // The image editing mode shows the picture alone, without the tabs.
-    if app.pixel_edit.is_none() {
-        Panel::top("document_tabs")
-            .frame(Frame::new().fill(crate::theme::Tokens::tab_strip()))
-            .show_separator_line(false)
-            .show(ui, |ui| tabs::document_tabs(app, ui));
-    }
+    Panel::top("document_tabs")
+        .frame(Frame::new().fill(crate::theme::Tokens::tab_strip()))
+        .show_separator_line(false)
+        .show(ui, |ui| tabs::document_tabs(app, ui));
 
     if app.show_welcome {
         egui::CentralPanel::default()
@@ -1054,9 +1014,7 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
         .frame(Frame::NONE)
         .show(ui, |ui| {
             let full = ui.available_rect_before_wrap();
-            if app.pixel_edit.is_some() {
-                pixel_mode::canvas(app, ui, full);
-            } else if app.window_layout != windows::WindowLayout::Tabs && !app.docs.is_empty() {
+            if app.window_layout != windows::WindowLayout::Tabs && !app.docs.is_empty() {
                 windows::arranged(app, ui, full);
             } else if detached::is_detached(app, app.active_doc) {
                 // The active drawing is in its own window (#2904): this
@@ -1069,16 +1027,12 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     crate::frame_mark("the drawing");
 
     if app.has_document() && !app.show_welcome {
-        symmetry_bar::show(app, &ctx);
         font_size_popup::show(app, &ctx);
-        pixel_bar::show(app);
         clip_bar::show(app, &ctx);
         focus_bar::show(app, &ctx);
-        effect_picker::show(app, &ctx);
         crate::sprayer_presets::library_window(app, &ctx);
         crate::cut_tools::grid_cut_window(app, &ctx);
         crate::cut_tools::sector_cut_window(app, &ctx);
-        crate::perspective_draw::show_bar(app, &ctx);
     }
     update_card::show(app, &ctx);
     command_search::show(app, &ctx);
@@ -1262,9 +1216,7 @@ pub(crate) fn drawing_window(app: &mut App, ui: &mut Ui, full: egui::Rect) {
     // effect's dialog, whose effect shows on the drawing (#2799).
     let wheel_through_dialog = matches!(
         app.dialog,
-        crate::ui::dialogs::Dialog::EditFill(_)
-            | crate::ui::dialogs::Dialog::OutlinePen(_)
-            | crate::ui::dialogs::Dialog::Effect(_)
+        crate::ui::dialogs::Dialog::EditFill(_) | crate::ui::dialogs::Dialog::OutlinePen(_)
     ) && ui.ctx().pointer_hover_pos().is_some_and(|p| {
         canvas_rect.contains(p) && crate::ui::chrome::over_modal_blocker(ui.ctx(), p)
     });
@@ -1571,7 +1523,6 @@ pub(crate) fn drawing_window(app: &mut App, ui: &mut Ui, full: egui::Rect) {
     if two_fingers.is_none()
         && !rulers::ruler_drag(app, ui)
         && !app.comments_pointer(&response)
-        && !app.perspective_pointer(&response)
         && !app.page_pick_pointer(&response, mods)
     {
         app.canvas_input(&response, mods);
@@ -1583,18 +1534,14 @@ pub(crate) fn drawing_window(app: &mut App, ui: &mut Ui, full: egui::Rect) {
     {
         app.brush_resize = None;
     }
-    app.perspective_tick();
 
     canvas::draw_canvas(app, &painter, canvas_rect);
     canvas::draw_guides(app, &painter, canvas_rect);
     rulers::draw_origin_drag(app, &painter, canvas_rect);
     canvas::draw_effect_nodes(app, &painter);
-    envelope_ui::draw_envelopes(app, &painter);
     dimension_bar::draw_preview(app, &painter);
     callout_bar::draw_preview(app, &painter);
     crate::balloons::draw_handles(app, &painter);
-    distort_bar::draw_handles(app, &painter);
-    extrude_bar::draw_handles(app, &painter);
     crop_bar::draw_area(app, &painter, canvas_rect);
     crop_bar::canvas_buttons(app, ui, canvas_rect);
     opentype_popup::canvas_button(app, ui, canvas_rect);
@@ -1693,244 +1640,6 @@ pub(crate) fn drawing_window(app: &mut App, ui: &mut Ui, full: egui::Rect) {
             }
         }
     }
-}
-
-/// The Navigator: the small button in the corner between the scrollbars
-/// opens a thumbnail of the page while the button is held; moving the
-/// pointer over the thumbnail pans the view to that spot.
-pub(crate) fn view_navigator(app: &mut App, ui: &mut Ui, corner: egui::Rect, canvas: egui::Rect) {
-    let resp = ui.interact(
-        corner,
-        egui::Id::new("view_navigator"),
-        Sense::click_and_drag(),
-    );
-    let painter = ui.painter_at(corner);
-    if resp.hovered() {
-        painter.rect_filled(corner, 0.0, Tokens::tool_hover());
-    }
-    // A magnifier over a cross.
-    let c = corner.center() + egui::vec2(-1.0, -1.0);
-    let s = egui::Stroke::new(1.2, Tokens::text_dim());
-    painter.circle_stroke(c, 4.5, s);
-    painter.line_segment([c + egui::vec2(3.3, 3.3), c + egui::vec2(6.5, 6.5)], s);
-    painter.line_segment([c + egui::vec2(-2.5, 0.0), c + egui::vec2(2.5, 0.0)], s);
-    painter.line_segment([c + egui::vec2(0.0, -2.5), c + egui::vec2(0.0, 2.5)], s);
-    let resp = resp.rich_tip(crate::i18n::tr("status.navigator"));
-    // Its key (View > Navigator, N unless changed in Options) held over
-    // the drawing opens the Navigator as the held button does (live test
-    // of 0.41), while no field or text takes the keys.
-    let free = app.text_edit.is_none()
-        && !ui.ctx().egui_wants_keyboard_input()
-        && matches!(app.dialog, crate::ui::dialogs::Dialog::None);
-    let key_held = free && navigator_key_held(app, ui);
-    if !app.has_document() {
-        app.navigator_pinned = false;
-    }
-    // Opened from the menu it stays until Esc or a click: a click on the
-    // picture goes there, anywhere else closes it (see the pop-up below).
-    let pinned = app.navigator_pinned;
-    if pinned && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-        app.navigator_pinned = false;
-    }
-    let down = ui.input(|i| i.pointer.primary_down()) || key_held || app.navigator_pinned;
-    if resp.drag_started() || resp.is_pointer_button_down_on() || key_held || app.navigator_pinned {
-        app.navigator_open = true;
-    }
-    if !down {
-        app.navigator_open = false;
-        app.navigator_tex = None;
-        return;
-    }
-    if !app.navigator_open {
-        return;
-    }
-    // Thumbnail of the whole drawing, the page and whatever lies around
-    // it on the desktop (#2053), rendered once per opening.
-    let page_rect = app.page_rect();
-    let page = app
-        .doc()
-        .content_bounds(app.page)
-        .ok()
-        .flatten()
-        .map_or(page_rect, |b| b.union(page_rect));
-    // Fit it in a 220 px square without changing its aspect.
-    let max_side = 220.0_f32;
-    let ratio = (page.height() / page.width().max(1e-6)) as f32;
-    let (thumb_w, thumb_h) = if ratio > 1.0 {
-        ((max_side / ratio).max(40.0), max_side)
-    } else {
-        (max_side, (max_side * ratio).max(40.0))
-    };
-    if app.navigator_tex.is_none() {
-        let dpi = thumb_w as f64 / page.width() * 25.4;
-        if let Some(pm) = tracedraw_render::render_area_image(app.doc(), app.page, page, dpi) {
-            let (w, h) = (pm.width() as usize, pm.height() as usize);
-            let mut rgba = Vec::with_capacity(w * h * 4);
-            for px in pm.pixels() {
-                let c = px.demultiply();
-                rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
-            }
-            let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
-            app.navigator_tex = Some(ui.ctx().load_texture(
-                "navigator",
-                img,
-                egui::TextureOptions::LINEAR,
-            ));
-        }
-    }
-    let mut area_rect = egui::Rect::from_min_max(
-        egui::pos2(corner.max.x - thumb_w - 8.0, corner.min.y - thumb_h - 8.0),
-        egui::pos2(corner.max.x, corner.min.y),
-    );
-    // Opened with its key, it comes up at the pointer,
-    // with the spot of the view's centre under the pointer so the view
-    // does not jump: it always came up in the corner (#3086). The place
-    // is kept while it is open, so moving over it pans.
-    let at_id = egui::Id::new("navigator_at_pointer");
-    if key_held {
-        let kept = ui.ctx().data(|d| d.get_temp::<egui::Pos2>(at_id));
-        let at = kept.or_else(|| {
-            let pointer = ui
-                .input(|i| i.pointer.latest_pos())
-                .filter(|p| canvas.contains(*p))?;
-            let vis = app.view.visible_page_rect(canvas);
-            let cx = (((vis.x0 + vis.x1) / 2.0 - page.x0) / page.width()) as f32 * thumb_w;
-            let cy = ((page.y1 - (vis.y0 + vis.y1) / 2.0) / page.height()) as f32 * thumb_h;
-            let m = egui::Frame::popup(ui.style()).total_margin();
-            let min = pointer - egui::vec2(cx + m.left, cy + m.top);
-            let size = egui::vec2(thumb_w + m.sum().x, thumb_h + m.sum().y);
-            let max = (canvas.max - size).max(canvas.min);
-            let min = min.clamp(canvas.min, max);
-            ui.ctx().data_mut(|d| d.insert_temp(at_id, min));
-            Some(min)
-        });
-        if let Some(min) = at {
-            area_rect = egui::Rect::from_min_size(min, area_rect.size());
-        }
-    } else {
-        ui.ctx().data_mut(|d| d.remove::<egui::Pos2>(at_id));
-    }
-    // Shown only because View > Navigator opened it (no button or key
-    // held): the picture follows clicks, not the pointer passing over.
-    let pinned_only =
-        app.navigator_pinned && !key_held && !resp.is_pointer_button_down_on() && !resp.dragged();
-    let mut close_pin = false;
-    egui::Area::new(egui::Id::new("view_navigator_popup"))
-        .fixed_pos(area_rect.min)
-        .order(egui::Order::Foreground)
-        .fade_in(false)
-        .show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(thumb_w, thumb_h), Sense::hover());
-                let pt = ui.painter();
-                pt.rect_filled(rect, 0.0, egui::Color32::WHITE);
-                if let Some(tex) = &app.navigator_tex {
-                    pt.image(
-                        tex.id(),
-                        rect,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
-                    );
-                }
-                let sx = rect.width() / page.width() as f32;
-                let sy = rect.height() / page.height() as f32;
-                let to_thumb = |x: f64, y: f64| {
-                    egui::pos2(
-                        rect.min.x + (x - page.x0) as f32 * sx,
-                        rect.max.y - (y - page.y0) as f32 * sy,
-                    )
-                };
-                // The page's edge, so the desktop around it can be told.
-                let pr = egui::Rect::from_two_pos(
-                    to_thumb(page_rect.x0, page_rect.y1),
-                    to_thumb(page_rect.x1, page_rect.y0),
-                );
-                pt.rect_stroke(
-                    pr,
-                    0.0,
-                    egui::Stroke::new(1.0, Tokens::text_dim()),
-                    egui::StrokeKind::Inside,
-                );
-                // Visible area as a rectangle on the thumbnail.
-                let vis = app.view.visible_page_rect(canvas);
-                let vr =
-                    egui::Rect::from_two_pos(to_thumb(vis.x0, vis.y1), to_thumb(vis.x1, vis.y0))
-                        .intersect(rect);
-                pt.rect_stroke(
-                    vr,
-                    0.0,
-                    egui::Stroke::new(1.5, Tokens::SELECTION),
-                    egui::StrokeKind::Inside,
-                );
-                // Opened from the menu: a press on the picture goes there
-                // (and follows the pointer while held), its release or a
-                // press anywhere else closes it.
-                let (origin, pressed, held, released) = ui.input(|i| {
-                    (
-                        i.pointer.press_origin(),
-                        i.pointer.primary_pressed(),
-                        i.pointer.primary_down(),
-                        i.pointer.primary_released(),
-                    )
-                });
-                // Where the press began is gone on its release's frame:
-                // kept here meanwhile.
-                let kept = egui::Id::new("navigator_press_on_picture");
-                if pressed {
-                    let on = origin.is_some_and(|o| rect.contains(o));
-                    ui.ctx().data_mut(|d| d.insert_temp(kept, on));
-                }
-                let on_picture =
-                    ui.ctx().data(|d| d.get_temp::<bool>(kept)) == Some(true) && (held || released);
-                if released {
-                    ui.ctx().data_mut(|d| d.remove::<bool>(kept));
-                }
-                if pinned_only && ((pressed && !on_picture) || (released && on_picture)) {
-                    close_pin = true;
-                }
-                let pans = !pinned_only || (held && on_picture);
-                // Pointer over the thumbnail: centre the view there.
-                if let Some(pos) = ui.input(|i| i.pointer.latest_pos()).filter(|_| pans) {
-                    if rect.contains(pos) {
-                        let px = page.x0 + ((pos.x - rect.min.x) / sx) as f64;
-                        let py = page.y0 + ((rect.max.y - pos.y) / sy) as f64;
-                        let target = app.view.to_screen(Point::new(px, py));
-                        let delta = canvas.center() - target;
-                        if delta.length() > 0.01 {
-                            app.view.pan(delta);
-                            // The canvas was painted before this pan; redraw.
-                            ui.ctx().request_repaint();
-                        }
-                    }
-                }
-            });
-        });
-    if close_pin {
-        app.navigator_pinned = false;
-        ui.ctx().request_repaint();
-    }
-}
-
-/// View > Navigator's command: its key held shows the Navigator.
-pub(crate) const NAVIGATOR_KEY: &str = "menu.view.navigator";
-/// Its built-in key: free in the shortcut table
-/// (`options::tests::no_two_default_commands_share_a_shortcut`).
-pub(crate) const NAVIGATOR_DEFAULT_KEYS: &str = "N";
-
-/// Whether a key of View > Navigator (the user's, else N) is held with
-/// exactly its modifiers.
-fn navigator_key_held(app: &App, ui: &Ui) -> bool {
-    let keys = crate::shortcuts::keys_for(
-        &app.settings.shortcuts,
-        NAVIGATOR_KEY,
-        Some(NAVIGATOR_DEFAULT_KEYS),
-    );
-    ui.input(|i| {
-        keys.iter()
-            .filter_map(|k| crate::shortcuts::parse(k))
-            .any(|(m, k)| i.key_down(k) && i.modifiers.matches_exact(m))
-    })
 }
 
 #[cfg(test)]

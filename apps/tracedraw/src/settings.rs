@@ -323,9 +323,6 @@ pub struct Settings {
     /// skipped and listed when the macro ends) instead of stopping with an
     /// error (#4315).
     pub macros_keep_going: bool,
-    /// Edit > Select Similar > Close Look: how far apart colours, outline
-    /// widths and opacity may be, 0 to 100 %.
-    pub similar_tolerance: u32,
     pub language: String,
     /// Options > Global > General > My interface terms (#5517): words of
     /// the interface this user wants shown with other words, each pair
@@ -672,12 +669,6 @@ pub struct Settings {
     /// does, on a see-through line over the drawing's foot. Off at first.
     #[serde(default)]
     pub help_strip: bool,
-    /// Options > Edit > Bitmap effect settings in a window of their own
-    /// (#5714): an effect's settings float apart from the Effects docker,
-    /// leave the docker in front as it was, and stay open after Apply
-    /// until closed. Off at first.
-    #[serde(default)]
-    pub fx_window: bool,
     /// Customization > Appearance > Leaner drawing tools' bar (#5358):
     /// the Freehand, Bezier, Pen and other curve tools' property bar
     /// leaves out the page's controls (size, units, nudge) when nothing
@@ -1280,10 +1271,6 @@ pub struct Settings {
     /// another one (#5389). Off at first: Copy and Paste work on objects.
     #[serde(default)]
     pub copy_whole_layers: bool,
-    /// Options > Edit: the Envelope presets list offers more shapes (arc,
-    /// lower arc, shells, wave, fish, rise, inflate; #5535). Off at first.
-    #[serde(default)]
-    pub more_envelope_presets: bool,
     /// Options > Edit: the arrowhead lists offer more drawn heads (slim,
     /// wide, barbed, half, double, chevron, tail, bar, slash, hexagon,
     /// star, round back; #5444). Off at first.
@@ -1501,41 +1488,6 @@ pub struct Settings {
     /// (the default dockers then show).
     #[serde(default)]
     pub dockers: Option<DockerSetup>,
-    /// The image editing mode's panels as they were left (Bitmaps > Edit
-    /// Inside); none until it is first used (its default panels show).
-    #[serde(default)]
-    pub pixel_dockers: Option<DockerSetup>,
-    /// The image editing mode's Hints panel was put with the panels left
-    /// from before it came (once; closed after, it stays closed).
-    #[serde(default)]
-    pub pixel_hints_added: bool,
-    /// The image editing mode's Navigator, Color, Info, Channels and
-    /// History panels were put with the panels left from before they
-    /// came (once).
-    #[serde(default)]
-    pub pixel_panels_added: bool,
-    /// The image editing mode's rulers, grids, guides and colours as
-    /// they were left.
-    #[serde(default)]
-    pub pixel_view: crate::pixel_panels::ViewPrefs,
-    /// The image editing mode's layers stay after Finish while the
-    /// drawing is open: Edit Inside on the picture again opens them
-    /// (#4112). Turned off, they go and their memory is freed.
-    #[serde(default = "default_true")]
-    pub pixel_keep_layers: bool,
-    /// The image editing mode's layers are saved with the picture in the
-    /// drawing's file too (#4112), off by default: the file grows.
-    #[serde(default)]
-    pub pixel_save_layers: bool,
-    /// The brushes saved in the image editing mode (name and settings).
-    #[serde(default)]
-    pub pixel_brushes: Vec<crate::pixel_brush::BrushPreset>,
-    /// The image editing mode's recorded actions (File > Actions).
-    #[serde(default)]
-    pub pixel_actions: Vec<crate::pixel_actions::PixelAction>,
-    /// The last settings of File > Export Image in the image editing mode.
-    #[serde(default)]
-    pub pixel_export: crate::pixel_files::ExportOpts,
     /// The font lists' fonts used last, newest first.
     #[serde(default)]
     pub recent_fonts: Vec<String>,
@@ -1748,11 +1700,6 @@ pub struct Settings {
     /// are dragged to another place in it (#5609). Off at first.
     #[serde(default)]
     pub drag_selected_text: bool,
-    /// Options > Edit: Ctrl+A with objects selected first takes every
-    /// object of the page of the same kinds; a second Ctrl+A takes all
-    /// (#5441). Off at first.
-    #[serde(default)]
-    pub select_all_same_kind_first: bool,
     /// Align and Distribute: Space by rows and columns previews while
     /// the gaps change, with Apply, OK and Cancel (#5437). Off at first.
     #[serde(default)]
@@ -1791,36 +1738,16 @@ pub struct Settings {
     /// keeps clear of the camera cutout and the screen's rounded corners.
     #[serde(default)]
     pub screen_margins: crate::ui::screen_margins::ScreenMargins,
-    /// The looks saved in the Effects docker's Presets (#2160).
-    #[serde(default)]
-    pub style_presets: Vec<crate::style_presets::StylePreset>,
     /// Reusable vector motifs and placement settings for Fit Objects to Path.
     #[serde(default, deserialize_with = "crate::sprayer_presets::deserialize_library")]
     pub sprayer_presets: Vec<crate::sprayer_presets::SprayerPreset>,
     /// The outlines saved in the Outline Pen dialog's Presets (#4090).
     #[serde(default)]
     pub outline_presets: Vec<crate::outline_presets::OutlinePreset>,
-    /// The settings saved in a bitmap effect's dialog, by effect (#1129).
-    #[serde(default)]
-    pub fx_presets: Vec<crate::ui::effect_dialog::FxPreset>,
-    /// The bitmap effect dialogs show their settings alone, the effect
-    /// seen on the drawing instead of in Before and After panes (#2799).
-    #[serde(default)]
-    pub fx_settings_only: bool,
-    /// Gaussian Blur's window shows the Before and After panes like the
-    /// other effects: its Values only box unticked (#4484). Off, it opens
-    /// small with its value alone (#4091).
-    #[serde(default)]
-    pub fx_blur_previews: bool,
     /// Image > Resample's last settings, its next opening starts from
     /// (#4184); none: the first defaults.
     #[serde(default)]
     pub resample_last: Option<ResampleLast>,
-    /// A bitmap effect's settings open in the Effects docker beside the
-    /// drawing, the effect seen on the drawing, instead of in a dialog
-    /// (#4253). Off: the dialog, as before.
-    #[serde(default)]
-    pub fx_in_panel: bool,
     /// The Shaping docker's Weld, Intersect and the two Minus operations
     /// make a live combine that keeps the objects (#4266).
     #[serde(default)]
@@ -2993,17 +2920,10 @@ pub struct ToolPrefs {
     /// sample box (1, 2 or 5 pixels).
     pub eyedropper_groups: crate::eyedropper::AttrGroups,
     pub eyedropper_sample: u32,
-    /// The Free Transform tool's mode.
-    pub free_transform_mode: crate::app::FreeTransformMode,
     /// The Shape tool's freehand marquee, and its Shift adding to the
     /// nodes chosen.
     pub node_lasso: bool,
     pub node_lasso_keeps: bool,
-    /// The Blend tool's rotation and object and colour acceleration
-    /// (-1 to 1) for new blends; its steps were kept already.
-    pub blend_rotation: f64,
-    pub blend_accel_objects: f64,
-    pub blend_accel_colors: f64,
     pub polygon_points: u32,
     pub star_sharpness: f64,
     pub star_complex: bool,
@@ -3032,9 +2952,6 @@ pub struct ToolPrefs {
     pub graph_radial: bool,
     pub graph_rings: u32,
     pub graph_spokes: u32,
-    pub blend_steps: u32,
-    /// The Contour tool's and panel's values.
-    pub contour: crate::contour_tool::ContourSettings,
     pub eraser_width: f64,
     pub eraser_square: bool,
     /// On pictures (#3043): the share of the nib erased fully, and how
@@ -3044,11 +2961,6 @@ pub struct ToolPrefs {
     pub text_font: String,
     pub text_size_pt: f64,
     pub text_hyphenation: bool,
-    /// The envelope editing mode and the mapping and Keep Lines new
-    /// envelopes take (ids of `tracedraw_core::envelope`).
-    pub envelope_mode: String,
-    pub envelope_mapping: String,
-    pub envelope_keep_lines: bool,
     /// The grid new mesh fills take.
     pub mesh_rows: u32,
     pub mesh_cols: u32,
@@ -3072,10 +2984,6 @@ pub struct ToolPrefs {
     pub dimension_style: crate::dimensions::DimensionStyle,
     /// The style new 3-point callouts take.
     pub callout_style: crate::callouts::CalloutStyle,
-    /// The Distort tool's values.
-    pub distort: crate::distort_tool::DistortSettings,
-    /// The Extrude tool's and panel's values.
-    pub extrude: crate::extrude_tool::ExtrudeSettings,
     /// Rounded connectors' corner radius, mm.
     pub connector_radius: f64,
     /// Shape Recognition's levels and Sketch's settings.
@@ -3161,12 +3069,8 @@ impl Default for ToolPrefs {
             my_shape: None,
             eyedropper_groups: Default::default(),
             eyedropper_sample: 1,
-            free_transform_mode: crate::app::FreeTransformMode::Rotation,
             node_lasso: false,
             node_lasso_keeps: false,
-            blend_rotation: 0.0,
-            blend_accel_objects: 0.0,
-            blend_accel_colors: 0.0,
             polygon_points: 5,
             star_sharpness: 0.5,
             star_complex: false,
@@ -3190,8 +3094,6 @@ impl Default for ToolPrefs {
             graph_radial: false,
             graph_rings: 5,
             graph_spokes: 8,
-            blend_steps: 20,
-            contour: Default::default(),
             eraser_width: 6.35,
             eraser_square: false,
             eraser_hardness: 0.5,
@@ -3199,9 +3101,6 @@ impl Default for ToolPrefs {
             text_font: "Arial".into(),
             text_size_pt: 24.0,
             text_hyphenation: false,
-            envelope_mode: tracedraw_core::envelope::Mode::default().id().into(),
-            envelope_mapping: tracedraw_core::envelope::Mapping::default().id().into(),
-            envelope_keep_lines: false,
             mesh_rows: 2,
             mesh_cols: 2,
             smart_fill_mode: 0,
@@ -3216,8 +3115,6 @@ impl Default for ToolPrefs {
             brush: Default::default(),
             dimension_style: Default::default(),
             callout_style: Default::default(),
-            distort: Default::default(),
-            extrude: Default::default(),
             connector_radius: 3.0,
             recognize: Default::default(),
             sketch: Default::default(),
@@ -3568,7 +3465,6 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             macros_keep_going: true,
-            similar_tolerance: 10,
             language: String::new(),
             interface_terms: Vec::new(),
             saved_palettes: Vec::new(),
@@ -3738,7 +3634,6 @@ impl Default for Settings {
             copy_area_selection: false,
             knife_open_cut: false,
             copy_whole_layers: false,
-            more_envelope_presets: false,
             more_arrowheads: false,
             butt_shapes: false,
             watch_fonts: false,
@@ -3813,7 +3708,6 @@ impl Default for Settings {
             value_bars: false,
             graduated_sliders: false,
             help_strip: false,
-            fx_window: false,
             drawing_bar_compact: false,
             node_bar_one_transparency: false,
             show_splash: true,
@@ -3849,15 +3743,6 @@ impl Default for Settings {
             defaults: crate::defaults::DefaultsPrefs::default(),
             shown_bars: None,
             dockers: None,
-            pixel_dockers: None,
-            pixel_hints_added: false,
-            pixel_panels_added: false,
-            pixel_view: Default::default(),
-            pixel_keep_layers: true,
-            pixel_save_layers: false,
-            pixel_brushes: Vec::new(),
-            pixel_actions: Vec::new(),
-            pixel_export: Default::default(),
             recent_fonts: Vec::new(),
             font_filter_open: false,
             font_english_names: true,
@@ -3912,7 +3797,6 @@ impl Default for Settings {
             enter_opens_tool_options: false,
             text_key_edits_selected_text: false,
             drag_selected_text: false,
-            select_all_same_kind_first: false,
             rows_columns_live: false,
             status_area: false,
             highlight_color: crate::quick_cmds::default_highlight(),
@@ -3922,14 +3806,9 @@ impl Default for Settings {
             edit_text_whole_chain: false,
             path_tick_mm: default_path_tick(),
             screen_margins: crate::ui::screen_margins::ScreenMargins::default(),
-            style_presets: Vec::new(),
             sprayer_presets: Vec::new(),
             outline_presets: Vec::new(),
-            fx_presets: Vec::new(),
-            fx_settings_only: false,
-            fx_blur_previews: false,
             resample_last: None,
-            fx_in_panel: false,
             shaping_live: false,
             object_apps: Vec::new(),
             object_apps_insert_saved: false,

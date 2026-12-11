@@ -104,10 +104,7 @@ impl App {
     /// the move's undo step (the steps after `before` become one). The
     /// selection stays.
     pub(crate) fn settle_beside_page(&mut self, before: Option<u64>) {
-        if !self.settings.desktop_takes_objects_beside_page
-            || self.editing_clip_contents()
-            || self.symmetry_edit.is_some()
-        {
+        if !self.settings.desktop_takes_objects_beside_page || self.editing_clip_contents() {
             return;
         }
         let mut to: Vec<(LayerId, Vec<ShapeId>)> = Vec::new();
