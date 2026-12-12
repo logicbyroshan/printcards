@@ -407,7 +407,7 @@ fn header(ui: &mut Ui, version: &str, new: &str) {
 /// or Try Again; Escape and the close button answer [`Action::Close`].
 pub fn dialog(ctx: &Context, version: &str, new: &str, phase: &Phase) -> Option<Action> {
     let mut action = None;
-    let closed = crate::ui::chrome::dialog(ctx, "update_progress", "TraceDraw", SIZE, |ui| {
+    let closed = crate::ui::chrome::dialog(ctx, "update_progress", "PrintCard", SIZE, |ui| {
         let body = ui.max_rect();
         let edge = crate::ui::chrome::EDGE;
         let inner = Rect::from_min_max(

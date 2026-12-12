@@ -155,12 +155,12 @@ pub fn curves(painter: &Painter, r: Rect, scale: f32, nodes: &[f32]) {
     }
 }
 
-/// "TraceDraw" laid out in the bold face at `size`: "Trace" in white,
-/// "Draw" in the light blue accent.
+/// "PrintCard" laid out in the bold face at `size`: "Print" in white,
+/// "Card" in the light blue accent.
 pub fn name_galley(painter: &Painter, size: f32) -> Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::default();
     let font = crate::theme::bold(size);
-    for (part, color) in [("Trace", Color32::WHITE), ("Draw", NAME_ACCENT)] {
+    for (part, color) in [("Print", Color32::WHITE), ("Card", NAME_ACCENT)] {
         job.append(
             part,
             0.0,

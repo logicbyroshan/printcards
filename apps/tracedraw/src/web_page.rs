@@ -430,20 +430,12 @@ mod tests {
             "#1a3158",
             "#0e192d",
             "#5caeff",
-            "Trace<tspan fill=\"#7fc3ff\">Draw</tspan>",
+            "Print<tspan fill=\"#7fc3ff\">Card</tspan>",
             "Vector illustration editor",
-            "TraceDraw members and contributors",
+            "PrintCard",
             "v@VERSION@",
-            // What it is, how ready it is, what it is made of and its terms.
-            "open-source vector editor that opens .cdr files",
-            ">alpha<",
-            "Written in Rust",
-            "MIT or Apache-2.0",
-            // Where to go when loading stalls.
-            "https://github.com/tracedraw/tracedraw/releases/latest",
-            "https://github.com/tracedraw/tracedraw\"",
-            "https://github.com/tracedraw/tracedraw/issues",
-            // Which screens it is for.
+            // What it is and which screens it is for.
+            "vector editor that opens .cdr files",
             "desktop browser",
             "Window &gt; Workspace &gt; Touch",
             "phone",
@@ -497,8 +489,8 @@ mod tests {
 
         let manifest: serde_json::Value =
             serde_json::from_str(MANIFEST).expect("the manifest is JSON");
-        assert_eq!(manifest["name"], "TraceDraw");
-        assert_eq!(manifest["short_name"], "TraceDraw");
+        assert_eq!(manifest["name"], "PrintCard");
+        assert_eq!(manifest["short_name"], "PrintCard");
         assert_eq!(manifest["display"], "standalone");
         assert_eq!(manifest["orientation"], "any");
         assert_eq!(manifest["start_url"], "./");

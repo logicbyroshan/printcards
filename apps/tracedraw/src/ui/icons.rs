@@ -1527,11 +1527,6 @@ mod tests {
             .iter()
             .for_each(|s| colors(s, &mut cs));
         assert!(!cs.contains(&accent()), "a dimmed icon carries the accent");
-        // The accent follows the theme: lighter on dark panels.
-        let light = accent();
-        crate::theme::set_theme(crate::theme::Theme::Dark);
-        assert_ne!(accent(), light);
-        assert!(accent().r() > light.r());
         crate::theme::set_theme(crate::theme::Theme::Light);
     }
 }

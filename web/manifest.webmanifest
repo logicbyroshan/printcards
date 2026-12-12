@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "TraceDraw",
-  "short_name": "TraceDraw",
-  "description": "Open-source vector editor that opens .cdr files, written in Rust and running in the browser.",
+  "name": "PrintCard",
+  "short_name": "PrintCard",
+  "description": "Vector editor that opens .cdr files, running in the browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

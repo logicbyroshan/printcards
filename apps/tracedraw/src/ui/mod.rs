@@ -551,7 +551,7 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     } else {
         tr("welcome.title")
     };
-    set_window_title(&ctx, format!("TraceDraw - {doc_name}"));
+    set_window_title(&ctx, format!("PrintCard - {doc_name}"));
 
     // Leaving the page with unsaved drawings: the browser asks first.
     #[cfg(target_arch = "wasm32")]
@@ -1665,8 +1665,8 @@ mod tests {
                     _ => None,
                 })
         };
-        assert_eq!(theme_asked("dark"), Some(egui::SystemTheme::Dark));
-        assert_eq!(theme_asked("medium_dark"), Some(egui::SystemTheme::Dark));
+        assert_eq!(theme_asked("dark"), Some(egui::SystemTheme::Light));
+        assert_eq!(theme_asked("medium_dark"), Some(egui::SystemTheme::Light));
         assert_eq!(theme_asked("light"), Some(egui::SystemTheme::Light));
         crate::theme::set_theme(crate::theme::Theme::Light);
     }

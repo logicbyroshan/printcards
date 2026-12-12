@@ -898,7 +898,7 @@ fn own_window(app: &mut App, ctx: &egui::Context, tab: DockerTab) {
         at
     });
     let builder =
-        egui::ViewportBuilder::default().with_title(format!("TraceDraw - {}", tab_name(tab)));
+        egui::ViewportBuilder::default().with_title(format!("PrintCard - {}", tab_name(tab)));
     #[cfg(not(target_arch = "wasm32"))]
     let builder = builder.with_app_id(crate::splash::APP_ID);
     let mut builder = builder

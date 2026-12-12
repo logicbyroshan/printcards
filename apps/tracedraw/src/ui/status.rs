@@ -572,10 +572,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
         )
     };
     let proof = Rect::from_center_size(Pos2::new(row.max.x - 17.0, cy), Vec2::splat(26.0));
-    // The light and dark interface button, left of it.
-    let theme_btn = proof.translate(Vec2::new(-30.0, 0.0));
-    // A line sets the two buttons apart.
-    let sep_x = (theme_btn.min.x - 8.0).round() + 0.5;
+    let sep_x = (proof.min.x - 8.0).round() + 0.5;
     painter.line_segment(
         [
             Pos2::new(sep_x, row.min.y + 7.0),
@@ -588,7 +585,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
     // about 70 %, outline about 82 %) while their swatches and values fit
     // there, else further left, so a narrow window cuts the hints before
     // them (#1004).
-    let outline_end = theme_btn.min.x - 8.0;
+    let outline_end = proof.min.x - 8.0;
     let gear_end = gear.max.x + 3.0;
     let (fill_x, outline_x) = part_positions(
         row,
@@ -738,7 +735,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
     }
     let mut outline_part = Rect::from_min_max(
         Pos2::new(outline_x, row.min.y),
-        Pos2::new(theme_btn.min.x - 8.0, row.max.y),
+        Pos2::new(proof.min.x - 8.0, row.max.y),
     );
     if doc
         && status_dropper(ui, &painter, &mut outline_part, "status_outline_dropper", "status.outline_eyedropper")
@@ -775,31 +772,6 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
         painter.rect_filled(proof, 2.0, fill);
     }
     proof_icon(&painter, proof.shrink(2.0));
-
-    // Light or dark interface: a moon while light (click for dark), a sun
-    // while dark.
-    let dark = crate::theme::theme().is_dark();
-    let theme_resp = ui
-        .interact(theme_btn, egui::Id::new("status_theme"), Sense::click())
-        .rich_tip(if dark {
-            tr("status.theme_to_light")
-        } else {
-            tr("status.theme_to_dark")
-        });
-    if theme_resp.hovered() {
-        painter.rect_filled(theme_btn, 2.0, Tokens::tool_hover());
-    }
-    let behind = if theme_resp.hovered() {
-        Tokens::tool_hover()
-    } else {
-        Tokens::panel()
-    };
-    theme_icon(&painter, theme_btn.shrink(5.0), dark, behind);
-    if theme_resp.clicked() {
-        app.settings.theme = crate::theme::toggled(crate::theme::theme())
-            .id()
-            .to_string();
-    }
 
     if proof_resp.clicked() && doc {
         app.proof_colors = !app.proof_colors;
@@ -1039,26 +1011,6 @@ pub fn draw_swatch(painter: &egui::Painter, r: Rect, color: Option<Color32>) {
         Stroke::new(1.0, Color32::from_gray(0xAA)),
         egui::StrokeKind::Inside,
     );
-}
-
-/// A sun (`sun`) or a crescent moon in `r`, in the icon colour; `behind`
-/// is the colour under it (cut out of the moon).
-fn theme_icon(painter: &egui::Painter, r: Rect, sun: bool, behind: Color32) {
-    let c = r.center();
-    let rad = r.width().min(r.height()) / 2.0;
-    let color = Tokens::icon();
-    if sun {
-        painter.circle_filled(c, rad * 0.45, color);
-        for i in 0..8 {
-            let a = i as f32 * std::f32::consts::TAU / 8.0;
-            let d = Vec2::new(a.cos(), a.sin());
-            painter.line_segment([c + d * rad * 0.65, c + d * rad], Stroke::new(1.4, color));
-        }
-    } else {
-        // A disc with a disc of the bar's colour cut out of its right.
-        painter.circle_filled(c, rad * 0.85, color);
-        painter.circle_filled(c + Vec2::new(rad * 0.45, -rad * 0.3), rad * 0.7, behind);
-    }
 }
 
 /// The proof colours picture: a monitor whose screen is red over sky

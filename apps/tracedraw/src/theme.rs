@@ -10,19 +10,15 @@ use std::sync::atomic::{AtomicU8, Ordering};
 pub enum Theme {
     Light,
     MediumLight,
-    MediumDark,
-    Dark,
     /// The desktop's high contrast colours (the classic black theme
     /// where the desktop has none).
     HighContrast,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 5] = [
+    pub const ALL: [Theme; 3] = [
         Theme::Light,
         Theme::MediumLight,
-        Theme::MediumDark,
-        Theme::Dark,
         Theme::HighContrast,
     ];
 
@@ -31,8 +27,6 @@ impl Theme {
         match self {
             Theme::Light => "light",
             Theme::MediumLight => "medium_light",
-            Theme::MediumDark => "medium_dark",
-            Theme::Dark => "dark",
             Theme::HighContrast => "high_contrast",
         }
     }
@@ -50,8 +44,6 @@ impl Theme {
         match self {
             Theme::Light => "options.theme_light",
             Theme::MediumLight => "options.theme_medium_light",
-            Theme::MediumDark => "options.theme_medium_dark",
-            Theme::Dark => "options.theme_dark",
             Theme::HighContrast => "options.theme_high_contrast",
         }
     }
@@ -59,7 +51,6 @@ impl Theme {
     /// Light text on dark panels.
     pub fn is_dark(self) -> bool {
         match self {
-            Theme::MediumDark | Theme::Dark => true,
             Theme::HighContrast => contrast_colors().is_dark(),
             _ => false,
         }
@@ -76,8 +67,6 @@ impl Theme {
         match self {
             Theme::Light => &LIGHT,
             Theme::MediumLight => &MEDIUM_LIGHT,
-            Theme::MediumDark => &MEDIUM_DARK,
-            Theme::Dark => &DARK,
             Theme::HighContrast => contrast_palette(),
         }
     }
@@ -191,16 +180,6 @@ fn contrast_palette_of(c: crate::system_prefs::ContrastColors) -> Palette {
         ruler_label: text,
         ruler_marker: hot,
         desktop: win,
-    }
-}
-
-/// The status bar's light / dark button: a light theme goes to Dark, a
-/// dark one to Light.
-pub fn toggled(t: Theme) -> Theme {
-    if t.is_dark() {
-        Theme::Light
-    } else {
-        Theme::Dark
     }
 }
 
@@ -419,82 +398,6 @@ const MEDIUM_LIGHT: Palette = Palette {
     ruler_label: rgb(0x5A5A5A),
     ruler_marker: rgb(0x0B0B0B),
     desktop: rgb(0xFFFFFF),
-};
-
-const MEDIUM_DARK: Palette = Palette {
-    panel: rgb(0x535353),
-    menu_bar: rgb(0x474747),
-    panel_dark: rgb(0x4A4A4A),
-    border: rgb(0x3D3D3D),
-    icon_off: rgb(0x7C7C7C),
-    text: rgb(0xEAEAEA),
-    text_dim: rgb(0xB0B0B0),
-    page_shadow: rgb(0x2E2E2E),
-    page_border: rgb(0x2A2A2A),
-    ruler_bg: rgb(0x535353),
-    tool_active: rgb(0x2C5A80),
-    tool_hover: rgb(0x3A566C),
-    icon: rgb(0xE4E4E4),
-    button: rgb(0x656565),
-    control_border: rgb(0x7E7E7E),
-    slider_rail: rgb(0x6E6E6E),
-    field: rgb(0x3F3F3F),
-    menu: rgb(0x4B4B4B),
-    menu_gutter: rgb(0x444444),
-    menu_hover: rgb(0x2C5A80),
-    menu_hover_line: rgb(0x3E78A8),
-    menu_text_off: rgb(0x8A8A8A),
-    title_bar: rgb(0x474747),
-    window_border: rgb(0x2E2E2E),
-    selected_row: rgb(0x2C5A80),
-    hovered_row: rgb(0x3A566C),
-    selected_row_line: rgb(0x3E78A8),
-    control_fill: rgb(0x5E5E5E),
-    tab_strip: rgb(0x4A4A4A),
-    tab: rgb(0x5C5C5C),
-    tab_active: rgb(0x2C5A80),
-    ruler_tick: rgb(0xA8A8A8),
-    ruler_label: rgb(0xC0C0C0),
-    ruler_marker: rgb(0xF0F0F0),
-    desktop: rgb(0x5E5E5E),
-};
-
-const DARK: Palette = Palette {
-    panel: rgb(0x2B2B2B),
-    menu_bar: rgb(0x1F1F1F),
-    panel_dark: rgb(0x252525),
-    border: rgb(0x1A1A1A),
-    icon_off: rgb(0x5A5A5A),
-    text: rgb(0xE0E0E0),
-    text_dim: rgb(0x9A9A9A),
-    page_shadow: rgb(0x1A1A1A),
-    page_border: rgb(0x111111),
-    ruler_bg: rgb(0x2B2B2B),
-    tool_active: rgb(0x2A5C8A),
-    tool_hover: rgb(0x3A3A3A),
-    icon: rgb(0xD8D8D8),
-    button: rgb(0x3A3A3A),
-    control_border: rgb(0x505050),
-    slider_rail: rgb(0x4A4A4A),
-    field: rgb(0x1E1E1E),
-    menu: rgb(0x2B2B2B),
-    menu_gutter: rgb(0x262626),
-    menu_hover: rgb(0x2A5C8A),
-    menu_hover_line: rgb(0x3D7AB8),
-    menu_text_off: rgb(0x6A6A6A),
-    title_bar: rgb(0x1F1F1F),
-    window_border: rgb(0x0F0F0F),
-    selected_row: rgb(0x2A5C8A),
-    hovered_row: rgb(0x353535),
-    selected_row_line: rgb(0x3D7AB8),
-    control_fill: rgb(0x333333),
-    tab_strip: rgb(0x252525),
-    tab: rgb(0x333333),
-    tab_active: rgb(0x2A5C8A),
-    ruler_tick: rgb(0x8A8A8A),
-    ruler_label: rgb(0xA8A8A8),
-    ruler_marker: rgb(0xF0F0F0),
-    desktop: rgb(0x3D3D3D),
 };
 
 pub struct Tokens;
@@ -1548,8 +1451,8 @@ mod theme_tests {
         }
         assert_eq!(Theme::from_id(""), Theme::Light);
         assert_eq!(Theme::from_id("purple"), Theme::Light);
-        assert_eq!(toggled(Theme::MediumLight), Theme::Dark);
-        assert_eq!(toggled(Theme::MediumDark), Theme::Light);
+        assert_eq!(Theme::from_id("dark"), Theme::Light);
+        assert_eq!(Theme::from_id("medium_dark"), Theme::Light);
     }
 
     /// A Japanese interface takes the kanji from a Japanese font, not a
@@ -1618,12 +1521,7 @@ mod theme_tests {
     #[test]
     fn the_on_frame_contrasts_with_the_panel() {
         let luma = |c: Color32| 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
-        for t in [
-            Theme::Light,
-            Theme::MediumLight,
-            Theme::MediumDark,
-            Theme::Dark,
-        ] {
+        for t in [Theme::Light, Theme::MediumLight] {
             let (_, line) = icon_button_in(t, false, true).expect("on look");
             let gap = (luma(line.color) - luma(t.palette().panel)).abs();
             assert!(gap > 50.0, "{t:?}: {gap}");

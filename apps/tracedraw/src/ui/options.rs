@@ -179,7 +179,7 @@ impl OptionsSet {
 
     fn title(self) -> String {
         match self {
-            OptionsSet::App => trf("options.title_app", &[("app", "TraceDraw")]),
+            OptionsSet::App => trf("options.title_app", &[("app", "PrintCard")]),
             OptionsSet::Customization => tr("options.title_customization"),
             OptionsSet::Tools => tr("options.title_tools"),
             OptionsSet::Global => tr("options.title_global"),
@@ -1263,7 +1263,7 @@ fn general_page(app: &mut App, ui: &mut Ui) {
     chrome::section(ui, &tr("options.getting_started"));
     ui.indent("gs", |ui| {
         grid("startup").show(ui, |ui| {
-            row_label(ui, &trf("options.on_startup", &[("app", "TraceDraw")]));
+            row_label(ui, &trf("options.on_startup", &[("app", "PrintCard")]));
             let mut s = app.settings.startup;
             let tip = crate::ui::tips::pair("options.startup", "options.startup_desc");
             let changed = crate::ui::tips::tip_over(ui, tip, |ui| {
@@ -4199,7 +4199,10 @@ fn appearance_page(app: &mut App, ui: &mut Ui) {
                 .selected_text(tr(current.key()))
                 .width(170.0)
                 .show_ui(ui, |ui| {
-                    for t in crate::theme::Theme::ALL {
+                    for t in [
+                        crate::theme::Theme::Light,
+                        crate::theme::Theme::MediumLight,
+                    ] {
                         if ui.selectable_label(t == current, tr(t.key())).clicked() {
                             app.settings.theme = t.id().to_string();
                         }

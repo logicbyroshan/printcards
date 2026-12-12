@@ -329,7 +329,7 @@ mod imp {
                 *p = Some(Paint {
                     icon: icon_image(),
                     started: web_time::Instant::now(),
-                    name: "TraceDraw".into(),
+                    name: "PrintCard".into(),
                     tagline: crate::i18n::tr("dialog.about_tagline"),
                     version: format!("v{}", env!("CARGO_PKG_VERSION")),
                 });
@@ -359,7 +359,7 @@ mod imp {
 
     unsafe fn run_window() {
         let instance = GetModuleHandleW(std::ptr::null());
-        let class = wide("TraceDrawSystemSplash");
+        let class = wide("PrintCardSystemSplash");
         let wc = WNDCLASSW {
             style: 0,
             lpfnWndProc: Some(window_proc),
@@ -391,7 +391,7 @@ mod imp {
         if CLOSED.load(Ordering::SeqCst) {
             return;
         }
-        let title = wide("TraceDraw");
+        let title = wide("PrintCard");
         // In front of the windows already open (#4584).
         let hwnd = CreateWindowExW(
             WS_EX_APPWINDOW | WS_EX_TOPMOST,

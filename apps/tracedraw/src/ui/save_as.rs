@@ -594,7 +594,7 @@ pub fn tdraw_version_label(version: u32) -> String {
         return format!("v{version}");
     }
     let release = TDRAW_RELEASES.get(version as usize).copied().unwrap_or("?");
-    format!("v{version} (TraceDraw {release})")
+    format!("v{version} (PrintCard {release})")
 }
 
 /// The `.cdr` versions offered, newest first: every version saved, 27
@@ -621,7 +621,7 @@ impl App {
     /// set; the system asks before replacing a file.
     fn system_save_as(&mut self) {
         let mut st = SaveAsState::new(self);
-        let tdraw = ("TraceDraw (*.tdraw)", TDRAW);
+        let tdraw = ("PrintCard (*.tdraw)", TDRAW);
         let cdr = ("CorelDRAW (*.cdr)", CDR);
         let (first, second) = if st.cdr { (cdr, tdraw) } else { (tdraw, cdr) };
         let mut d = files::Dialog::new()
@@ -1648,7 +1648,7 @@ fn fields(ui: &mut Ui, st: &mut SaveAsState) {
                 if cdr {
                     tr("file.cdr_files")
                 } else {
-                    "TraceDraw (*.tdraw)".to_string()
+                    "PrintCard (*.tdraw)".to_string()
                 }
             },
             260.0,
@@ -2147,7 +2147,7 @@ mod tests {
         assert_eq!(tdraw_version_choices()[0], TDRAW_FORMAT_VERSION);
         // Only the packed format is offered (#2849): nothing to choose.
         assert_eq!(tdraw_version_choices(), vec![2]);
-        assert_eq!(tdraw_version_label(2), "v2 (TraceDraw 0.47)");
+        assert_eq!(tdraw_version_label(2), "v2 (PrintCard 0.47)");
         let mut st = st.clone();
         assert!(app.finish_save_as(&mut st));
         let packed = |p: &std::path::Path| {

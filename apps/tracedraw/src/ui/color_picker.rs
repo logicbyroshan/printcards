@@ -930,7 +930,7 @@ mod tests {
             (0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b()))
                 / 255.0
         };
-        for theme in [Theme::Light, Theme::MediumLight, Theme::MediumDark, Theme::Dark] {
+        for theme in [Theme::Light, Theme::MediumLight] {
             set_theme(theme);
             for rgb in [[0u8, 0, 0], [255, 255, 255], [128, 128, 128]] {
                 let frame = swatch_border(rgb, Tokens::panel());
@@ -941,8 +941,6 @@ mod tests {
                 assert!(shows, "{theme:?} {rgb:?}: frame {frame:?} on bar {bar:?}");
             }
         }
-        set_theme(Theme::Dark);
-        assert_eq!(swatch_border([0, 0, 0], Tokens::panel()), Tokens::text_dim());
         set_theme(Theme::Light);
     }
 

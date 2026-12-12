@@ -1036,7 +1036,7 @@ fn message_box_with(
 ) -> Option<usize> {
     let mut picked = None;
     let before = take_close_request(ctx);
-    window("TraceDraw").fits_each_content().show(ctx, |ui| {
+    window("PrintCard").fits_each_content().show(ctx, |ui| {
         ui.set_min_width(360.0);
         ui.horizontal(|ui| {
             ui.add_space(4.0);
@@ -1920,7 +1920,7 @@ mod tests {
     fn a_message_box_is_laid_out_in_its_own_size_from_its_first_frame() {
         let ctx = crate::theme::ui_context();
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1366.0, 700.0));
-        let id = egui::Id::new(("chrome_dialog", "TraceDraw".to_string()));
+        let id = egui::Id::new(("chrome_dialog", "PrintCard".to_string()));
         let run = |text: &str, buttons: &[&str]| {
             let input = egui::RawInput {
                 screen_rect: Some(screen),
@@ -1950,7 +1950,7 @@ mod tests {
             "Close",
         ];
         for _ in 0..3 {
-            run("TraceDraw 9.0.0 is available (this is 8.0.0).", &wide);
+            run("PrintCard 9.0.0 is available (this is 8.0.0).", &wide);
         }
         let long = "A longer message that wraps onto a second line in the narrower \
                     box, with a single button under it.";

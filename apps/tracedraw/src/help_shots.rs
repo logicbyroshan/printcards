@@ -605,7 +605,7 @@ fn icon_sheet() {
     let rows = Tool::ALL.len().div_ceil(cols);
     let cell = 32.0;
     let icon = 22.0;
-    for theme in [crate::theme::Theme::Light, crate::theme::Theme::Dark] {
+    for theme in [crate::theme::Theme::Light, crate::theme::Theme::MediumLight] {
         crate::theme::set_theme(theme);
         for ppp in [1.0f32, 2.0] {
             let ctx = egui::Context::default();
@@ -716,7 +716,7 @@ fn context_menu_settings_visuals() {
     );
     std::fs::create_dir_all(&dir).expect("screenshot folder");
     for lang in ["en", "zh-CN"] {
-        for theme in [crate::theme::Theme::Light, crate::theme::Theme::Dark] {
+        for theme in [crate::theme::Theme::Light, crate::theme::Theme::MediumLight] {
             for (tag, size) in [("wide", [1100, 800]), ("narrow", [780, 760])] {
                 let mut app = demo_app();
                 app.settings.theme = theme.id().to_string();

@@ -185,7 +185,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             continue;
         };
         let title = app.document_tab_title(i);
-        let builder = ViewportBuilder::default().with_title(format!("TraceDraw - {title}"));
+        let builder = ViewportBuilder::default().with_title(format!("PrintCard - {title}"));
         // The splash, which names the application to the window system,
         // is not in the browser build (it broke that build).
         #[cfg(not(target_arch = "wasm32"))]

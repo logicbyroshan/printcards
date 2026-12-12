@@ -2048,13 +2048,12 @@ pub fn effective_theme_with(s: &Settings, sys: crate::system_prefs::SystemPrefs)
     }
 }
 
-/// The theme picked in Options, or the desktop's light or dark one while
-/// none was picked (#2748).
-pub fn chosen_theme_with(s: &Settings, sys: crate::system_prefs::SystemPrefs) -> String {
-    if s.theme.is_empty() && sys.dark {
-        crate::theme::Theme::Dark.id().to_string()
+/// The theme picked in Options; defaults to Light and ignores OS dark mode.
+pub fn chosen_theme_with(s: &Settings, _sys: crate::system_prefs::SystemPrefs) -> String {
+    if s.theme.is_empty() {
+        String::new()
     } else {
-        s.theme.clone()
+        crate::theme::Theme::from_id(&s.theme).id().to_string()
     }
 }
 
@@ -4074,13 +4073,11 @@ impl Settings {
         }
     }
 
-    /// The settings of a new install, before any were saved: the dark
-    /// theme and tool icons in colour. Settings already saved keep what
-    /// they hold, the light theme included; [`Settings::default`] stays
-    /// as it was for them and for the tests.
+    /// The settings of a new install, before any were saved: the light
+    /// theme and tool icons in colour.
     pub fn first_run() -> Settings {
         Settings {
-            theme: crate::theme::Theme::Dark.id().to_string(),
+            theme: crate::theme::Theme::Light.id().to_string(),
             colored_icons: true,
             ..Settings::default()
         }
@@ -4543,9 +4540,9 @@ mod tests {
     #[test]
     fn a_new_install_starts_dark_with_coloured_icons_and_saved_ones_stay() {
         let s = Settings::first_run();
-        assert_eq!(s.theme, "dark");
+        assert_eq!(s.theme, "light");
         assert!(s.colored_icons);
-        assert_eq!(effective_theme_with(&s, crate::system_prefs::SystemPrefs::default()), "dark");
+        assert_eq!(effective_theme_with(&s, crate::system_prefs::SystemPrefs::default()), "light");
         let saved = Settings {
             theme: "light".into(),
             ..Settings::default()
@@ -4557,10 +4554,8 @@ mod tests {
         assert!(none.theme.is_empty() && !none.colored_icons);
     }
 
-    /// #2748: with no theme picked, a dark desktop gives the dark theme;
-    /// a picked theme stays whatever the desktop asks.
     #[test]
-    fn a_dark_desktop_gives_the_dark_theme_until_one_is_picked() {
+    fn dark_theme_names_fall_back_to_light() {
         use crate::system_prefs::SystemPrefs;
         let mut s = Settings::default();
         assert!(s.theme.is_empty());
@@ -4568,14 +4563,14 @@ mod tests {
             dark: true,
             ..SystemPrefs::default()
         };
-        assert_eq!(effective_theme_with(&s, dark), "dark");
+        assert_eq!(effective_theme_with(&s, dark), "");
         assert_eq!(effective_theme_with(&s, SystemPrefs::default()), "");
-        s.theme = "light".into();
-        assert_eq!(effective_theme_with(&s, dark), "light");
-        s.theme = "medium_dark".into();
+        s.theme = "medium_light".into();
+        assert_eq!(effective_theme_with(&s, dark), "medium_light");
+        s.theme = "dark".into();
         assert_eq!(
             effective_theme_with(&s, SystemPrefs::default()),
-            "medium_dark"
+            "light"
         );
     }
 
