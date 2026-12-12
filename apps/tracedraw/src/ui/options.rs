@@ -4789,7 +4789,6 @@ pub fn shortcut_table_of(tool: crate::tools::Tool) -> u8 {
     match tool {
         Tool::Shape => 1,
         Tool::Text => 2,
-        Tool::Transparency | Tool::UniformTransparency => 3,
         _ => 0,
     }
 }
@@ -4798,15 +4797,12 @@ pub fn shortcut_table_of(tool: crate::tools::Tool) -> u8 {
 /// list of commands (with their pictures); beside it the picked
 /// command's General and Shortcut Keys tabs.
 fn commands_page(app: &mut App, ui: &mut Ui) {
-    // The shortcut table shown (#3243): Main, or Node editing, whose keys
-    // hold only while the Shape tool is chosen. The page edits the table
-    // shown as `Settings::shortcuts` while it draws.
-    // Text editing and Effects (#5343) hold with the Text tool and the
-    // effect tools as Node editing does with the Shape tool.
+    // The shortcut table shown (#3243): Main, Node editing (Shape tool),
+    // or Text editing (Text tool).
     ui.horizontal(|ui| {
         ui.label(tr("options.shortcut_table"));
         let shown = if app.shortcut_editor.node_table {
-            app.shortcut_editor.table.clamp(1, 3)
+            app.shortcut_editor.table.clamp(1, 2)
         } else {
             0
         };
@@ -4815,7 +4811,6 @@ fn commands_page(app: &mut App, ui: &mut Ui) {
             tr(match n {
                 1 => "options.shortcut_table_node",
                 2 => "options.shortcut_table_text",
-                3 => "options.shortcut_table_effects",
                 _ => "options.shortcut_table_main",
             })
         };
@@ -4823,7 +4818,7 @@ fn commands_page(app: &mut App, ui: &mut Ui) {
             .selected_text(name(shown))
             .width(200.0)
             .show_ui(ui, |ui| {
-                for n in 0..=3u8 {
+                for n in 0..=2u8 {
                     ui.selectable_value(&mut pick, n, name(n));
                 }
             })
@@ -4841,10 +4836,9 @@ fn commands_page(app: &mut App, ui: &mut Ui) {
         }
     });
     if app.shortcut_editor.node_table {
-        let table = app.shortcut_editor.table.clamp(1, 3);
+        let table = app.shortcut_editor.table.clamp(1, 2);
         let hint = match table {
             2 => "options.shortcut_table_text_hint",
-            3 => "options.shortcut_table_effects_hint",
             _ => "options.shortcut_table_node_hint",
         };
         ui.label(
@@ -8495,7 +8489,7 @@ mod tests {
         app.settings.text_shortcuts = vec![("ellipse".into(), "Ctrl+D".into())];
         app.settings.effect_shortcuts = vec![("rectangle".into(), "Ctrl+D".into())];
         assert_eq!(shortcut_table_of(Tool::Text), 2);
-        assert_eq!(shortcut_table_of(Tool::Transparency), 3);
+        assert_eq!(shortcut_table_of(Tool::Transparency), 0);
         assert_eq!(shortcut_table_of(Tool::Pick), 0);
         let held = |app: &App, tool: Tool| {
             app.settings
@@ -8503,14 +8497,12 @@ mod tests {
                 .and_then(|t| t.iter().find(|(_, v)| v == "Ctrl+D").map(|(k, _)| k.clone()))
         };
         assert_eq!(held(&app, Tool::Text).as_deref(), Some("ellipse"));
-        assert_eq!(held(&app, Tool::Transparency).as_deref(), Some("rectangle"));
         assert_eq!(held(&app, Tool::Pick), None);
         assert_eq!(held(&app, Tool::Shape), None);
         let file = app.export_workspace(Default::default());
         let mut to = App::headless();
         to.import_workspace(&file, Default::default());
         assert_eq!(to.settings.text_shortcuts, app.settings.text_shortcuts);
-        assert_eq!(to.settings.effect_shortcuts, app.settings.effect_shortcuts);
         // The page's table swap leaves each table where it was.
         assert_eq!(app.settings.shortcut_table_mut(2).len(), 1);
         assert!(app.settings.shortcut_table_mut(0).is_empty());

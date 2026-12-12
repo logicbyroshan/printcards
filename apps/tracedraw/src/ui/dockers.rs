@@ -975,32 +975,6 @@ fn icons_only(tabs: &[DockerTab], chosen: bool) -> bool {
 /// The small picture above a docker tab's name.
 pub(crate) fn tab_icon(tab: DockerTab) -> Option<TabIcon> {
     match tab {
-        DockerTab::Hints => Some(|p, r| {
-            // A pointer with a question mark.
-            let s = egui::Stroke::new(1.2, Tokens::icon());
-            let o = r.min + egui::vec2(2.0, 1.0);
-            let pts = vec![
-                o,
-                o + egui::vec2(0.0, 11.0),
-                o + egui::vec2(3.0, 8.0),
-                o + egui::vec2(5.5, 13.0),
-                o + egui::vec2(7.0, 12.2),
-                o + egui::vec2(4.6, 7.4),
-                o + egui::vec2(8.5, 7.4),
-            ];
-            p.add(egui::epaint::PathShape::convex_polygon(
-                pts,
-                Tokens::icon(),
-                s,
-            ));
-            p.text(
-                r.min + egui::vec2(12.5, 3.5),
-                egui::Align2::CENTER_CENTER,
-                "?",
-                egui::FontId::proportional(10.0),
-                Tokens::icon(),
-            );
-        }),
         DockerTab::Properties => Some(|p, r| {
             // A pen over a ruled sheet.
             let s = egui::Stroke::new(1.2, Tokens::icon());
@@ -1458,9 +1432,8 @@ fn docker_part(app: &mut App, ui: &mut Ui, front: DockerTab, place: DockerPlace)
         return;
     }
     // The Welcome Screen is no drawing: the dockers that work on one say
-    // so instead of showing the hidden drawing's selection (#482); Hints
-    // still helps.
-    if !app.drawing_shown() && front != DockerTab::Hints {
+    // so instead of showing the hidden drawing's selection (#482).
+    if !app.drawing_shown() {
         page.label(
             egui::RichText::new(crate::i18n::tr("docker.no_drawing"))
                 .color(crate::theme::Tokens::text_dim()),
@@ -1606,11 +1579,6 @@ fn docker_title(app: &mut App, ui: &mut Ui, tab: DockerTab, place: DockerPlace) 
 
 /// The page of the docker `tab`: its own layout under the title bar.
 fn docker_page(app: &mut App, ui: &mut Ui, tab: DockerTab) {
-    // Hints scrolls its page above its own navigation bar.
-    if tab == DockerTab::Hints {
-        crate::ui::hints::hints_docker(app, ui);
-        return;
-    }
     // AI Generate keeps Generate at the bottom, under its own scroll.
     if tab == DockerTab::AiGenerate {
         crate::ui::ai_generate_docker::ai_generate(app, ui);
@@ -1645,7 +1613,7 @@ fn docker_page_body(app: &mut App, ui: &mut Ui, tab: DockerTab) {
             properties(app, ui);
             classic::set_active(ui.ctx(), false);
         }
-        DockerTab::Hints | DockerTab::Objects => {}
+        DockerTab::Objects => {}
         DockerTab::Transformations => crate::ui::transform_docker::transformations(app, ui),
         DockerTab::Undo => undo_docker(app, ui),
         other => crate::ui::dockers2::show(app, ui, other),
@@ -6182,18 +6150,18 @@ pub(crate) mod tests {
         assert!(can_take_inner(
             &app,
             DockerPlace::RightInner,
-            DockerTab::Hints
+            DockerTab::Properties
         ));
         assert!(!can_take_inner(
             &app,
             DockerPlace::LeftInner,
-            DockerTab::Hints
+            DockerTab::Properties
         ));
-        app.move_docker(DockerTab::Hints, DockerPlace::Left, None);
+        app.move_docker(DockerTab::Properties, DockerPlace::Left, None);
         assert!(!can_take_inner(
             &app,
             DockerPlace::LeftInner,
-            DockerTab::Hints
+            DockerTab::Properties
         ));
         assert!(can_take_inner(
             &app,
@@ -6570,14 +6538,13 @@ pub(crate) mod tests {
             DockerTab::Transformations,
             DockerTab::AlignDistribute,
             DockerTab::Pages,
-            DockerTab::Hints,
         ] {
             if !app.open_dockers.contains(&tab) {
                 app.move_docker(tab, DockerPlace::Right, None);
             }
         }
-        app.stack_docker(DockerTab::Hints, DockerPlace::Right);
-        assert!(app.docker_in_lower(DockerPlace::Right, DockerTab::Hints));
+        app.stack_docker(DockerTab::Pages, DockerPlace::Right);
+        assert!(app.docker_in_lower(DockerPlace::Right, DockerTab::Pages));
         let lower_y = 420.0;
         let mut run = |app: &mut App| {
             let nr = ctx.cumulative_frame_nr();
@@ -6822,6 +6789,7 @@ pub(crate) mod tests {
             assert!(app.docker_drag.is_none());
             run(app, Vec::new());
         };
+        app.open_docker(DockerTab::Pages);
         run(&mut app, Vec::new());
         run(&mut app, Vec::new());
         let before = app.open_dockers.clone();
@@ -6863,7 +6831,7 @@ pub(crate) mod tests {
         app.show_welcome = false;
         app.move_docker(DockerTab::Objects, DockerPlace::Left, None);
         app.set_docker_column(DockerPlace::Left, true, Some(DockerTab::Objects));
-        app.set_docker_column(DockerPlace::Right, true, Some(DockerTab::Hints));
+        app.set_docker_column(DockerPlace::Right, true, Some(DockerTab::Properties));
         let mut shapes = Vec::new();
         for _ in 0..3 {
             let input = egui::RawInput {
@@ -6936,15 +6904,15 @@ pub(crate) mod tests {
             Some(egui::pos2(2100.0, 80.0))
         );
         // Never docked before: Dock Back puts it in the right column.
-        app.close_docker(DockerTab::Hints);
-        app.set_docker_own_window(DockerTab::Hints, true);
-        app.docked_before.retain(|(t, _)| *t != DockerTab::Hints);
-        app.dock_back(DockerTab::Hints);
-        assert_eq!(app.docker_place(DockerTab::Hints), Some(DockerPlace::Right));
+        app.close_docker(DockerTab::Pages);
+        app.set_docker_own_window(DockerTab::Pages, true);
+        app.docked_before.retain(|(t, _)| *t != DockerTab::Pages);
+        app.dock_back(DockerTab::Pages);
+        assert_eq!(app.docker_place(DockerTab::Pages), Some(DockerPlace::Right));
         // A panel closed while docked opens docked as before.
-        app.close_docker(DockerTab::Hints);
-        app.open_docker(DockerTab::Hints);
-        assert_eq!(app.docker_place(DockerTab::Hints), Some(DockerPlace::Right));
+        app.close_docker(DockerTab::Pages);
+        app.open_docker(DockerTab::Pages);
+        assert_eq!(app.docker_place(DockerTab::Pages), Some(DockerPlace::Right));
     }
 
     /// A double click on the title of a floating panel docks it back in
@@ -7094,7 +7062,7 @@ pub(crate) mod tests {
         // A drag under way (as a tab starts one), the pointer held down
         // at the left edge: the band shows; the release docks it there.
         app.docker_drag = Some(DockerDrag {
-            tab: DockerTab::Hints,
+            tab: DockerTab::Properties,
             grab: egui::vec2(10.0, 10.0),
             last: None,
         });
@@ -7112,7 +7080,7 @@ pub(crate) mod tests {
             ],
         );
         assert!(app.docker_drag.is_some());
-        assert_eq!(app.docker_place(DockerTab::Hints), Some(DockerPlace::Right));
+        assert_eq!(app.docker_place(DockerTab::Properties), Some(DockerPlace::Right));
         run(
             &mut app,
             vec![egui::Event::PointerButton {
@@ -7123,8 +7091,8 @@ pub(crate) mod tests {
             }],
         );
         assert!(app.docker_drag.is_none());
-        assert_eq!(app.docker_place(DockerTab::Hints), Some(DockerPlace::Left));
-        assert!(app.show_left_dockers && app.left_tab == DockerTab::Hints);
+        assert_eq!(app.docker_place(DockerTab::Properties), Some(DockerPlace::Left));
+        assert!(app.show_left_dockers && app.left_tab == DockerTab::Properties);
         // The middle of the window: floating, with its top left corner
         // where the grab point puts it.
         app.docker_drag = Some(DockerDrag {
@@ -7171,7 +7139,7 @@ pub(crate) mod tests {
             "{fd:?}"
         );
         assert!(fd.size.x > 200.0 && fd.size.y > 200.0, "{fd:?}");
-        assert_eq!(app.open_dockers, [DockerTab::Properties]);
+        assert!(app.open_dockers.is_empty(), "{:?}", app.open_dockers);
         // Dropped at the right edge: back in the default column, in front.
         assert_eq!(
             drop_target(ctx.content_rect(), &[], egui::pos2(1390.0, 400.0)),
@@ -7179,10 +7147,7 @@ pub(crate) mod tests {
         );
         app.move_docker(DockerTab::Objects, DockerPlace::Right, None);
         assert!(app.floating_dockers.is_empty());
-        assert_eq!(
-            app.open_dockers,
-            [DockerTab::Properties, DockerTab::Objects]
-        );
+        assert_eq!(app.open_dockers, [DockerTab::Objects]);
         assert_eq!(app.docker_tab, DockerTab::Objects);
         run(&mut app, Vec::new());
     }
@@ -8958,7 +8923,7 @@ mod context_menu_settings_tests {
     #[test]
     fn close_all_closes_every_open_panel_but_a_locked_one() {
         let mut app = App::headless();
-        for tab in [DockerTab::Hints, DockerTab::Properties, DockerTab::Objects] {
+        for tab in [DockerTab::Pages, DockerTab::Properties, DockerTab::Objects] {
             app.open_docker(tab);
         }
         app.move_docker(DockerTab::Objects, DockerPlace::Floating, None);
@@ -8984,7 +8949,7 @@ mod context_menu_settings_tests {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let _scope =
                     crate::ui::context_menus::Scope::new(&app.settings.context_menus, scene);
-                docker_context_menu(app, ui, DockerTab::Hints);
+                docker_context_menu(app, ui, DockerTab::Properties);
             });
             out.textures_delta.clear();
             crate::ui::menus::ROWS.with(|rows| rows.borrow().clone())

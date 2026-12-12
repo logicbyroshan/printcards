@@ -73,8 +73,6 @@ pub mod fountain_place;
 pub mod github_dialogs;
 pub mod glyphs_docker;
 pub mod gpu_hint;
-pub mod hint_pics;
-pub mod hints;
 pub mod icon_paint;
 pub mod icons;
 pub mod keynav;

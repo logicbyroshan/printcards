@@ -1,4 +1,4 @@
-//! The toolbox: 18 groups, one button per group, each group a flyout of
+//! The toolbox: 17 groups, one button per group, each group a flyout of
 //! related tools. Shortcuts can be changed in Options > Shortcuts.
 
 use egui::Key;

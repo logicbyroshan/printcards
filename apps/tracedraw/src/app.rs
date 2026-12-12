@@ -2676,8 +2676,6 @@ pub struct App {
     pub page_drag_group: Option<Option<u64>>,
     /// Ctrl (Cmd) held during that move: copies go to the page.
     pub page_drag_ctrl: bool,
-    /// The Hints docker's page and history.
-    pub hints: crate::ui::hints::HintsState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2769,7 +2767,6 @@ impl Workspace {
 pub enum DockerTab {
     Properties,
     Objects,
-    Hints,
     Transformations,
     Undo,
     AlignDistribute,
@@ -2825,10 +2822,9 @@ pub enum DockerTab {
 }
 
 impl DockerTab {
-    pub const ALL: [DockerTab; 48] = [
+    pub const ALL: [DockerTab; 47] = [
         DockerTab::Properties,
         DockerTab::Objects,
-        DockerTab::Hints,
         DockerTab::Transformations,
         DockerTab::Undo,
         DockerTab::AlignDistribute,
@@ -2933,7 +2929,6 @@ impl DockerTab {
         ],
         &[
             DockerTab::Undo,
-            DockerTab::Hints,
             DockerTab::Scripts,
             DockerTab::Macros,
         ],
@@ -2944,7 +2939,6 @@ impl DockerTab {
         match self {
             DockerTab::Properties => "docker.properties",
             DockerTab::Objects => "docker.objects",
-            DockerTab::Hints => "docker.hints",
             DockerTab::Transformations => "docker.transformations",
             DockerTab::Undo => "docker.undo",
             DockerTab::AlignDistribute => "docker.align_distribute",
@@ -3012,7 +3006,7 @@ impl DockerTab {
 
     /// Dockers shown in the tab strip by default (the rest open from menus).
     pub fn default_strip() -> Vec<DockerTab> {
-        vec![DockerTab::Hints, DockerTab::Properties, DockerTab::Objects]
+        vec![DockerTab::Properties, DockerTab::Objects]
     }
 }
 
@@ -3216,7 +3210,7 @@ impl Default for DockerColumn {
     fn default() -> Self {
         DockerColumn {
             tabs: Vec::new(),
-            front: DockerTab::Hints,
+            front: DockerTab::Properties,
             shown: false,
         }
     }
@@ -3515,7 +3509,7 @@ impl App {
             touch_tap: Default::default(),
             copy_fingers: Default::default(),
             touch_bar_shown: Vec::new(),
-            docker_tab: DockerTab::Hints,
+            docker_tab: DockerTab::Properties,
             flyout_open: None,
             toolbox_last: crate::tools::GROUPS.iter().map(|g| g.tools[0]).collect(),
             toolbox_caption_w: 0.0,
@@ -3990,7 +3984,7 @@ impl App {
             effect_node_grab: tracedraw_core::geometry::Vec2::ZERO,
             open_dockers: DockerTab::default_strip(),
             left_dockers: Vec::new(),
-            left_tab: DockerTab::Hints,
+            left_tab: DockerTab::Properties,
             show_left_dockers: false,
             inner_dockers: DockerColumn::default(),
             left_inner_dockers: DockerColumn::default(),
@@ -4001,7 +3995,7 @@ impl App {
             docker_stacks: Default::default(),
             locked_dockers: Vec::new(),
             docker_drag: None,
-            docker_last: (DockerTab::Hints, true),
+            docker_last: (DockerTab::Properties, true),
             field_run: None,
             roughen_amount: 2.0,
             brush: Default::default(),
@@ -4096,7 +4090,6 @@ impl App {
             page_tab_hover: None,
             page_drag_group: None,
             page_drag_ctrl: false,
-            hints: Default::default(),
         };
         app.load_settings();
         app.apply_runtime_settings();
@@ -5251,7 +5244,7 @@ impl App {
             let front = by_key(front)
                 .filter(|t| tabs.contains(t))
                 .or(tabs.first().copied())
-                .unwrap_or(DockerTab::Hints);
+                .unwrap_or(DockerTab::Properties);
             DockerColumn {
                 shown: shown && !tabs.is_empty(),
                 tabs,
@@ -15236,34 +15229,34 @@ mod tests {
     fn dockers_move_between_the_columns_and_float() {
         let mut app = App::headless();
         assert_eq!(app.open_dockers, DockerTab::default_strip());
-        app.move_docker(DockerTab::Hints, DockerPlace::Left, None);
-        assert_eq!(app.left_dockers, [DockerTab::Hints]);
-        assert!(app.show_left_dockers && app.left_tab == DockerTab::Hints);
+        app.move_docker(DockerTab::Pages, DockerPlace::Left, None);
+        assert_eq!(app.left_dockers, [DockerTab::Pages]);
+        assert!(app.show_left_dockers && app.left_tab == DockerTab::Pages);
         assert_eq!(
             app.open_dockers,
             [DockerTab::Properties, DockerTab::Objects]
         );
         assert_eq!(app.docker_tab, DockerTab::Properties);
-        assert!(app.docker_shown(DockerTab::Hints) && app.docker_shown(DockerTab::Properties));
+        assert!(app.docker_shown(DockerTab::Pages) && app.docker_shown(DockerTab::Properties));
         // The old way of bringing a docker to the front, from a menu or
         // a shortcut: the left column shows it and the right column stays
         // as it was.
         app.show_dockers = false;
         app.reconcile_dockers();
         app.show_left_dockers = false;
-        app.docker_tab = DockerTab::Hints;
+        app.docker_tab = DockerTab::Pages;
         app.show_dockers = true;
         app.reconcile_dockers();
-        assert!(app.show_left_dockers && app.left_tab == DockerTab::Hints);
+        assert!(app.show_left_dockers && app.left_tab == DockerTab::Pages);
         assert!(!app.show_dockers && app.docker_tab == DockerTab::Properties);
         assert_eq!(
             app.open_dockers,
             [DockerTab::Properties, DockerTab::Objects]
         );
         // Toggling a left docker closes its column; again, opens it.
-        app.toggle_docker(DockerTab::Hints);
+        app.toggle_docker(DockerTab::Pages);
         assert!(!app.show_left_dockers);
-        app.toggle_docker(DockerTab::Hints);
+        app.toggle_docker(DockerTab::Pages);
         assert!(app.show_left_dockers);
         // Floating: where it is dropped; closed, it is gone; opened again
         // from a menu, it joins the default column.
@@ -15283,7 +15276,7 @@ mod tests {
         let setup = app.docker_setup();
         let mut next = App::headless();
         next.set_docker_setup(&setup);
-        assert_eq!(next.left_dockers, [DockerTab::Hints]);
+        assert_eq!(next.left_dockers, [DockerTab::Pages]);
         assert!(next.show_left_dockers);
         assert_eq!(next.floating_dockers[0].tab, DockerTab::Objects);
         assert_eq!(next.floating_dockers[0].pos, Pos2::new(300.0, 200.0));
@@ -15297,9 +15290,9 @@ mod tests {
         );
         assert!(app.show_dockers && app.docker_tab == DockerTab::Objects);
         // Taking the last docker out of the left column closes it.
-        app.move_docker(DockerTab::Hints, DockerPlace::Right, None);
+        app.move_docker(DockerTab::Pages, DockerPlace::Right, None);
         assert!(app.left_dockers.is_empty() && !app.show_left_dockers);
-        assert_eq!(app.docker_tab, DockerTab::Hints);
+        assert_eq!(app.docker_tab, DockerTab::Pages);
     }
 
     /// A side holds a second column, between its column at the window's
@@ -15315,24 +15308,24 @@ mod tests {
     fn insert_docker_puts_a_tab_among_a_columns_tabs() {
         use DockerTab::*;
         let mut app = App::headless();
-        assert_eq!(app.open_dockers, [Hints, Properties, Objects]);
+        app.open_docker(Pages);
         app.set_docker_column(DockerPlace::Right, false, Some(Objects));
         app.insert_docker(Properties, DockerPlace::Right, 0);
-        assert_eq!(app.open_dockers, [Properties, Hints, Objects]);
+        assert_eq!(app.open_dockers, [Properties, Objects, Pages]);
         assert_eq!((app.docker_tab, app.show_dockers), (Objects, false));
         app.insert_docker(Properties, DockerPlace::Right, 99);
-        assert_eq!(app.open_dockers, [Hints, Objects, Properties]);
+        assert_eq!(app.open_dockers, [Objects, Pages, Properties]);
         // Into a second column, between its two tabs.
         app.move_docker(Transformations, DockerPlace::RightInner, None);
         app.move_docker(Undo, DockerPlace::RightInner, None);
-        app.insert_docker(Hints, DockerPlace::RightInner, 1);
-        assert_eq!(app.inner_dockers.tabs, [Transformations, Hints, Undo]);
+        app.insert_docker(Pages, DockerPlace::RightInner, 1);
+        assert_eq!(app.inner_dockers.tabs, [Transformations, Pages, Undo]);
         assert_eq!(app.open_dockers, [Objects, Properties]);
-        assert!(app.inner_dockers.shown && app.inner_dockers.front == Hints);
+        assert!(app.inner_dockers.shown && app.inner_dockers.front == Pages);
         // Reordered inside the second column, the front stays.
         app.insert_docker(Undo, DockerPlace::RightInner, 0);
-        assert_eq!(app.inner_dockers.tabs, [Undo, Transformations, Hints]);
-        assert_eq!(app.inner_dockers.front, Hints);
+        assert_eq!(app.inner_dockers.tabs, [Undo, Transformations, Pages]);
+        assert_eq!(app.inner_dockers.front, Pages);
         // The edge column's last docker dropped among the second
         // column's tabs: one column, at the edge.
         app.insert_docker(Objects, DockerPlace::RightInner, 3);
@@ -15341,7 +15334,7 @@ mod tests {
         assert!(app.inner_dockers.tabs.is_empty());
         assert_eq!(
             app.open_dockers,
-            [Undo, Transformations, Properties, Hints, Objects]
+            [Undo, Transformations, Properties, Pages, Objects]
         );
         // Whatever the drop, the tab is in one column exactly once.
         let n = app
@@ -15362,7 +15355,7 @@ mod tests {
     #[test]
     fn a_side_holds_a_second_docker_column() {
         let mut app = App::headless();
-        assert_eq!(app.open_dockers, DockerTab::default_strip());
+        app.open_docker(DockerTab::Pages);
         app.move_docker(DockerTab::Properties, DockerPlace::RightInner, None);
         assert_eq!(
             app.docker_place(DockerTab::Properties),
@@ -15370,7 +15363,7 @@ mod tests {
         );
         assert_eq!(app.inner_dockers.tabs, [DockerTab::Properties]);
         assert!(app.docker_shown(DockerTab::Properties));
-        assert_eq!(app.open_dockers, [DockerTab::Hints, DockerTab::Objects]);
+        assert_eq!(app.open_dockers, [DockerTab::Objects, DockerTab::Pages]);
         assert_eq!(
             app.docker_column(DockerPlace::RightInner),
             (&[DockerTab::Properties][..], DockerTab::Properties, true)
@@ -15390,15 +15383,15 @@ mod tests {
             DockerTab::Properties
         ));
         // The other side has one too.
-        app.move_docker(DockerTab::Hints, DockerPlace::Left, None);
+        app.move_docker(DockerTab::Pages, DockerPlace::Left, None);
         app.move_docker(DockerTab::Objects, DockerPlace::LeftInner, None);
         // The edge column emptied: the second column's dockers take its
         // place.
         assert_eq!(app.open_dockers, [DockerTab::Properties]);
         assert!(app.inner_dockers.tabs.is_empty());
-        assert_eq!(app.left_dockers, [DockerTab::Hints]);
+        assert_eq!(app.left_dockers, [DockerTab::Pages]);
         assert_eq!(app.left_inner_dockers.tabs, [DockerTab::Objects]);
-        app.move_docker(DockerTab::Hints, DockerPlace::Right, None);
+        app.move_docker(DockerTab::Pages, DockerPlace::Right, None);
         assert_eq!(app.left_dockers, [DockerTab::Objects]);
         assert!(app.show_left_dockers && app.left_tab == DockerTab::Objects);
         assert!(app.left_inner_dockers.tabs.is_empty());
@@ -15415,7 +15408,7 @@ mod tests {
         assert!(next.inner_dockers.shown);
         assert_eq!(
             next.open_dockers,
-            [DockerTab::Hints, DockerTab::ColorStyles]
+            [DockerTab::Pages, DockerTab::ColorStyles]
         );
         assert_eq!(next.left_dockers, [DockerTab::Objects]);
         let plain = serde_json::to_string(&App::headless().docker_setup()).expect("json");
@@ -15423,7 +15416,7 @@ mod tests {
         // Preferences from before have no second column; a second column
         // left alone in the preferences joins the edge column.
         let old: crate::settings::DockerSetup =
-            serde_json::from_str(r#"{"open":["docker.hints"],"front":"docker.hints"}"#)
+            serde_json::from_str(r#"{"open":["docker.pages"],"front":"docker.pages"}"#)
                 .expect("old");
         let mut third = App::headless();
         third.set_docker_setup(&old);
@@ -15556,7 +15549,7 @@ mod tests {
         assert!(app.open_dockers.contains(&DockerTab::Properties));
         // Brought to the front, it leaves the lower part.
         app.stack_docker(DockerTab::Properties, DockerPlace::Right);
-        app.open_docker(DockerTab::Hints);
+        app.open_docker(DockerTab::Pages);
         assert_eq!(app.docker_below(DockerPlace::Right), Some(DockerTab::Properties));
         app.set_docker_column(DockerPlace::Right, true, Some(DockerTab::Properties));
         assert_eq!(app.docker_below(DockerPlace::Right), None);
@@ -15599,32 +15592,32 @@ mod tests {
         for t in [
             DockerTab::Properties,
             DockerTab::Objects,
-            DockerTab::Hints,
+            DockerTab::Pages,
             DockerTab::Undo,
         ] {
             app.open_docker(t);
         }
         app.set_docker_column(DockerPlace::Right, true, Some(DockerTab::Objects));
-        app.stack_docker(DockerTab::Hints, DockerPlace::Right);
+        app.stack_docker(DockerTab::Pages, DockerPlace::Right);
         app.stack_docker(DockerTab::Undo, DockerPlace::Right);
         let place = DockerPlace::Right;
-        assert_eq!(app.docker_lower_group(place), [DockerTab::Hints, DockerTab::Undo]);
+        assert_eq!(app.docker_lower_group(place), [DockerTab::Pages, DockerTab::Undo]);
         assert_eq!(app.docker_below(place), Some(DockerTab::Undo));
         assert_eq!(app.docker_tab, DockerTab::Objects);
-        assert!(!app.docker_shown(DockerTab::Hints));
+        assert!(!app.docker_shown(DockerTab::Pages));
         // The strip: the upper tabs, then the lower group.
         let (tabs, _, _) = app.docker_column(place);
         let order = crate::ui::dockers::strip_order(tabs, app.docker_lower_group(place));
-        assert_eq!(&order[order.len() - 2..], [DockerTab::Hints, DockerTab::Undo]);
+        assert_eq!(&order[order.len() - 2..], [DockerTab::Pages, DockerTab::Undo]);
         // A lower tab clicked: shown below, the upper one stays.
-        crate::ui::dockers::click_tab(&mut app, place, DockerTab::Hints);
-        assert_eq!(app.docker_below(place), Some(DockerTab::Hints));
+        crate::ui::dockers::click_tab(&mut app, place, DockerTab::Pages);
+        assert_eq!(app.docker_below(place), Some(DockerTab::Pages));
         assert_eq!(app.docker_tab, DockerTab::Objects);
-        assert!(app.docker_shown(DockerTab::Hints) && app.docker_shown(DockerTab::Objects));
+        assert!(app.docker_shown(DockerTab::Pages) && app.docker_shown(DockerTab::Objects));
         // An upper tab clicked: the lower part keeps its docker.
         crate::ui::dockers::click_tab(&mut app, place, DockerTab::Properties);
         assert_eq!(app.docker_tab, DockerTab::Properties);
-        assert_eq!(app.docker_below(place), Some(DockerTab::Hints));
+        assert_eq!(app.docker_below(place), Some(DockerTab::Pages));
         // Opened by its shortcut, a lower docker shows below.
         app.open_docker(DockerTab::Undo);
         assert_eq!(app.docker_below(place), Some(DockerTab::Undo));
@@ -15633,20 +15626,20 @@ mod tests {
         let setup = app.docker_setup();
         let mut next = App::headless();
         next.set_docker_setup(&setup);
-        assert_eq!(next.docker_lower_group(place), [DockerTab::Hints, DockerTab::Undo]);
+        assert_eq!(next.docker_lower_group(place), [DockerTab::Pages, DockerTab::Undo]);
         assert_eq!(next.docker_below(place), Some(DockerTab::Undo));
         // Dropped among the upper tabs: it leaves the lower group.
         app.insert_docker_upper(DockerTab::Undo, place, Some(DockerTab::Properties));
-        assert_eq!(app.docker_lower_group(place), [DockerTab::Hints]);
-        assert_eq!(app.docker_below(place), Some(DockerTab::Hints));
+        assert_eq!(app.docker_lower_group(place), [DockerTab::Pages]);
+        assert_eq!(app.docker_below(place), Some(DockerTab::Pages));
         let (tabs, _, _) = app.docker_column(place);
         let at = |t| tabs.iter().position(|x| *x == t);
         assert!(at(DockerTab::Undo) < at(DockerTab::Properties));
         // Dropped into the lower group at its start.
         app.stack_docker_at(DockerTab::Objects, place, 0);
-        assert_eq!(app.docker_lower_group(place), [DockerTab::Objects, DockerTab::Hints]);
+        assert_eq!(app.docker_lower_group(place), [DockerTab::Objects, DockerTab::Pages]);
         // Show Below unticked for one tab: only that one leaves.
-        app.unstack_tab(place, DockerTab::Hints);
+        app.unstack_tab(place, DockerTab::Pages);
         assert_eq!(app.docker_lower_group(place), [DockerTab::Objects]);
         assert_eq!(app.docker_below(place), Some(DockerTab::Objects));
         // Its last tab closed: the column shows one docker again.
@@ -15664,7 +15657,7 @@ mod tests {
     fn a_locked_docker_keeps_its_place_when_another_opens() {
         let mut app = App::headless();
         app.set_docker_setup(&crate::settings::DockerSetup {
-            open: vec!["docker.properties".into(), "docker.hints".into()],
+            open: vec!["docker.properties".into(), "docker.pages".into()],
             front: "docker.properties".into(),
             ..Default::default()
         });
@@ -15682,9 +15675,9 @@ mod tests {
         assert_eq!(app.docker_tab, DockerTab::Properties);
         assert_eq!(app.docker_below(DockerPlace::Right), Some(DockerTab::Objects));
         // A tab of the column clicked: it goes under too.
-        crate::ui::dockers::click_tab(&mut app, DockerPlace::Right, DockerTab::Hints);
+        crate::ui::dockers::click_tab(&mut app, DockerPlace::Right, DockerTab::Pages);
         assert_eq!(app.docker_tab, DockerTab::Properties);
-        assert_eq!(app.docker_below(DockerPlace::Right), Some(DockerTab::Hints));
+        assert_eq!(app.docker_below(DockerPlace::Right), Some(DockerTab::Pages));
         // Brought to the front the old way, through docker_tab.
         app.docker_tab = DockerTab::Objects;
         app.reconcile_dockers();
@@ -15730,18 +15723,19 @@ mod tests {
     #[test]
     fn a_closed_docker_stays_closed_the_next_time() {
         let mut app = App::headless();
+        app.open_docker(DockerTab::Pages);
         app.set_docker_setup(&crate::settings::DockerSetup {
-            open: DockerTab::default_strip()
-                .iter()
-                .map(|t| t.key().to_string())
-                .collect(),
-            front: DockerTab::Hints.key().into(),
+            open: vec![
+                DockerTab::Pages.key().to_string(),
+                DockerTab::Properties.key().to_string(),
+                DockerTab::Objects.key().to_string(),
+            ],
+            front: DockerTab::Pages.key().into(),
             ..Default::default()
         });
         app.show_dockers = true;
-        assert_eq!(app.open_dockers, DockerTab::default_strip());
-        // Closing Hints takes its tab away and brings the next one forward.
-        app.close_docker(DockerTab::Hints);
+        // Closing Pages takes its tab away and brings the next one forward.
+        app.close_docker(DockerTab::Pages);
         assert_eq!(
             app.open_dockers,
             [DockerTab::Properties, DockerTab::Objects]
@@ -15772,8 +15766,8 @@ mod tests {
         third.apply_settings(next.settings.clone());
         assert!(third.open_dockers.is_empty() && !third.show_dockers);
         // A docker opened from a menu joins the column again.
-        third.toggle_docker(DockerTab::Hints);
-        assert!(third.show_dockers && third.docker_tab == DockerTab::Hints);
+        third.toggle_docker(DockerTab::Pages);
+        assert!(third.show_dockers && third.docker_tab == DockerTab::Pages);
         let ctx = crate::theme::ui_context();
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -15784,7 +15778,7 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |ui| crate::ui::root(&mut third, ui));
         out.textures_delta.clear();
-        assert_eq!(third.open_dockers, [DockerTab::Hints]);
+        assert_eq!(third.open_dockers, [DockerTab::Pages]);
         // Names of no docker are skipped; preferences from before keep
         // the default column.
         let mut fourth = App::headless();

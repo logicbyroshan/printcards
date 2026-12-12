@@ -229,7 +229,6 @@ pub fn docker_topic(t: DockerTab) -> &'static str {
     match t {
         DockerTab::Properties => "objects/properties-docker",
         DockerTab::Objects => "objects/objects-and-layers",
-        DockerTab::Hints => "get-started/hints",
         DockerTab::Transformations => "objects/transforming#transformations-docker",
         DockerTab::Undo => "get-started/undo-and-views#undo-docker",
         DockerTab::AlignDistribute => "objects/align-distribute",

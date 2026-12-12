@@ -221,12 +221,6 @@ pub fn document_tabs(app: &mut App, ui: &mut Ui) {
         Some(Action::CloseWelcome) => {
             app.settings.welcome_tab_closed = true;
             app.show_welcome = false;
-            // With no drawing open the empty workspace stays, and the
-            // Hints docker comes up at its Home topics.
-            if !app.has_document() {
-                app.open_docker(crate::app::DockerTab::Hints);
-                app.hints.go(crate::ui::hints::HintPage::Home);
-            }
         }
         Some(Action::Switch(i)) => app.switch_document(i),
         Some(Action::Close(i)) => {

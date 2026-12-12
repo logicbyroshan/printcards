@@ -2538,16 +2538,16 @@ mod tests {
     #[test]
     fn the_dockers_menu_checks_every_open_tab() {
         let mut app = App::headless();
-        for tab in [DockerTab::Hints, DockerTab::Properties, DockerTab::Objects] {
+        for tab in [DockerTab::Pages, DockerTab::Properties, DockerTab::Objects] {
             app.open_docker(tab);
         }
         assert_eq!(app.docker_tab, DockerTab::Objects);
-        for tab in [DockerTab::Hints, DockerTab::Properties, DockerTab::Objects] {
+        for tab in [DockerTab::Pages, DockerTab::Properties, DockerTab::Objects] {
             assert!(effect_docker_open(&app, tab), "{tab:?}");
         }
         assert!(!effect_docker_open(&app, DockerTab::Text));
-        app.open_docker(DockerTab::Hints);
-        assert_eq!(app.docker_tab, DockerTab::Hints);
+        app.open_docker(DockerTab::Pages);
+        assert_eq!(app.docker_tab, DockerTab::Pages);
         assert!(effect_docker_open(&app, DockerTab::Objects));
         app.show_dockers = false;
         assert!(!effect_docker_open(&app, DockerTab::Objects));
@@ -6509,14 +6509,6 @@ fn help_menu(app: &mut App, ui: &mut Ui) {
     if item(ui, "menu.help.video_tutorials", "", true) {
         app.show_welcome = true;
         app.welcome_tab = crate::app::WelcomeTab::Learn;
-    }
-    let hints_open = app.docker_shown(DockerTab::Hints);
-    if check(ui, "menu.help.hints", "", hints_open) {
-        if hints_open {
-            app.close_docker(DockerTab::Hints);
-        } else {
-            app.open_docker(DockerTab::Hints);
-        }
     }
     if item(ui, "menu.help.quick_start_guide", "", true) {
         app.show_welcome = true;

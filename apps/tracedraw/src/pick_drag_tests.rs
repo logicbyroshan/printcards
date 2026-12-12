@@ -12981,95 +12981,6 @@ fn frame_times_with_many_fonts() {
     }
 }
 
-/// The Hints panel follows what is picked: a click on the rectangle with
-/// the Pick tool shows the rectangle's page, Convert to Curves turns it
-/// into the curve's page, a click on empty space goes back to the Pick
-/// tool's page, and a newly chosen tool still shows its own page. A
-/// rectangle just drawn with the Rectangle tool leaves its steps in view.
-#[test]
-fn the_hints_panel_shows_the_page_of_the_picked_object() {
-    use crate::ui::hints::{HintPage, ObjectKind};
-    let (ctx, mut app, id) = setup();
-    app.docker_tab = crate::app::DockerTab::Hints;
-    app.show_dockers = true;
-    app.select(Vec::new());
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    assert!(!matches!(app.hints.current(), HintPage::Object(_)));
-    click_page(&ctx, &mut app, Point::new(35.0, 25.0));
-    assert_eq!(app.selection, vec![id]);
-    assert_eq!(app.hints.current(), HintPage::Object(ObjectKind::Rectangle));
-    app.convert_to_curves();
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    assert_eq!(app.hints.current(), HintPage::Object(ObjectKind::Curve));
-    click_page(&ctx, &mut app, Point::new(150.0, 200.0));
-    assert!(app.selection.is_empty());
-    assert_eq!(app.hints.current(), HintPage::Tool(Tool::Pick));
-    // Back goes to the object's page, as in a browser.
-    app.hints.back();
-    assert_eq!(app.hints.current(), HintPage::Object(ObjectKind::Curve));
-    // A rectangle drawn with the Rectangle tool: its steps stay.
-    app.set_tool(Tool::Rectangle);
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    assert_eq!(app.hints.current(), HintPage::Tool(Tool::Rectangle));
-    let from = app.view.to_screen(Point::new(100.0, 100.0));
-    let to = app.view.to_screen(Point::new(140.0, 130.0));
-    drag(&ctx, &mut app, from, to, Modifiers::NONE, Vec::new());
-    assert_eq!(app.selection.len(), 1, "the new rectangle is selected");
-    assert_eq!(app.hints.current(), HintPage::Tool(Tool::Rectangle));
-}
-
-/// #1321: the Hints panel follows the active tool. A tool's key shows its
-/// page; the same tool's key again, after the user went to Home, shows it
-/// again; a click on an object with an effect tool keeps that tool's page.
-#[test]
-fn the_hints_panel_follows_every_tool_choice() {
-    use crate::ui::hints::HintPage;
-    let (ctx, mut app, _) = setup();
-    app.docker_tab = crate::app::DockerTab::Hints;
-    app.show_dockers = true;
-    app.select(Vec::new());
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    frame(
-        &ctx,
-        &mut app,
-        vec![key(egui::Key::F6, Modifiers::NONE)],
-        Modifiers::NONE,
-    );
-    frame(
-        &ctx,
-        &mut app,
-        vec![key_up(egui::Key::F6, Modifiers::NONE)],
-        Modifiers::NONE,
-    );
-    assert_eq!(app.tool, Tool::Rectangle);
-    assert_eq!(app.hints.current(), HintPage::Tool(Tool::Rectangle));
-    app.hints.go(HintPage::Home);
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    assert_eq!(app.hints.current(), HintPage::Home);
-    frame(
-        &ctx,
-        &mut app,
-        vec![key(egui::Key::F6, Modifiers::NONE)],
-        Modifiers::NONE,
-    );
-    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-    assert_eq!(app.hints.current(), HintPage::Tool(Tool::Rectangle));
-    // Every tool, chosen as the toolbox chooses it, shows its own page.
-    // Uniform Transparency is the Transparency tool in its Uniform way:
-    // that tool's page.
-    for t in Tool::ALL {
-        app.choose_tool(t);
-        frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
-        let page = if t == Tool::UniformTransparency {
-            Tool::Transparency
-        } else {
-            t
-        };
-        assert_eq!(app.hints.current(), HintPage::Tool(page), "{t:?}");
-    }
-}
-
 /// A paragraph text of `words` words in a 100 x 60 mm frame at (20, 150),
 /// selected.
 fn paragraph_frame(ctx: &egui::Context, app: &mut App, words: usize) -> ShapeId {
@@ -13515,16 +13426,12 @@ fn the_welcome_tab_closes_to_its_house() {
         (back.width() - wide.width()).abs() < 0.5,
         "{back:?} {wide:?}"
     );
-    // With no drawing open it closes too: the workspace stays empty, the
-    // Hints docker shows its Home topics, and the house brings the
-    // Welcome Screen back (#1081).
+    // With no drawing open it closes too: the workspace stays empty, and
+    // the house brings the Welcome Screen back (#1081).
     let ctx = crate::theme::ui_context();
     let mut app = App::headless();
     app.close_active_document();
     assert!(!app.has_document());
-    app.hints.go(crate::ui::hints::HintPage::Topic(
-        crate::ui::hints::Topic::Fill,
-    ));
     frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
     frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
     assert!(app.show_welcome);
@@ -13539,9 +13446,6 @@ fn the_welcome_tab_closes_to_its_house() {
     press(&ctx, &mut app, close.center());
     assert!(!app.show_welcome, "the empty workspace shows");
     assert!(app.settings.welcome_tab_closed);
-    assert_eq!(app.docker_tab, crate::app::DockerTab::Hints);
-    assert!(app.show_dockers);
-    assert_eq!(app.hints.current(), crate::ui::hints::HintPage::Home);
     // It stays empty over more frames, and the property bar rests.
     frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
     assert!(!app.show_welcome);
